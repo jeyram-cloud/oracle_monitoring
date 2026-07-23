@@ -1,0 +1,31 @@
+{# Fixed-position "🔗 <URL>" pill at the top of the viewport.
+   Renders on every page that includes this partial. Click to copy. #}
+<div class="url-banner" id="url-banner" role="status" aria-label="Page URL" title="Click to copy this page's URL">
+  <span class="url-banner-label">🔗</span>
+  <code class="url-banner-url">{{ request.url.scheme }}://{{ request.url.netloc }}{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}</code>
+  <span class="url-banner-copy" aria-hidden="true">⧉</span>
+</div>
+<script>
+  (function() {
+    const el = document.getElementById('url-banner');
+    if (!el) return;
+    el.addEventListener('click', () => {
+      const url = el.querySelector('.url-banner-url').textContent;
+      const orig = el.innerHTML;
+      const done = () => {
+        el.classList.add('copied');
+        el.innerHTML = '<span class="url-banner-label">✓</span><code class="url-banner-url">Copied to clipboard</code>';
+        setTimeout(() => { el.classList.remove('copied'); el.innerHTML = orig; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done).catch(() => done());
+      } else {
+        // Fallback: use a hidden textarea + execCommand
+        const ta = document.createElement('textarea');
+        ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } finally { document.body.removeChild(ta); }
+      }
+    });
+  })();
+</script>

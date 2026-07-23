@@ -197,7 +197,7 @@ th {
   padding: .55rem .7rem !important;
   border-bottom: 1px solid var(--glass-edge-strong) !important;
   text-transform: uppercase;
-  font-size: .72rem;
+  font-size: .78rem;
   letter-spacing: .05em;
 }
 td {
@@ -357,3 +357,68 @@ pre, .xplan-pre, .xplan-block {
   backdrop-filter: blur(28px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
 }
+
+
+/* ------------------------------------------------------------------
+   URL banner — fixed-position pill at the top of the viewport.
+   Shows the current page URL; click to copy to clipboard.
+   ------------------------------------------------------------------ */
+.url-banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;            /* above page content, below chat panel (which is 9999) */
+  display: inline-flex; align-items: center; gap: .35rem;
+  background: rgba(22, 27, 34, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: .25rem .55rem;
+  font-size: .85rem;
+  color: var(--fg, #e6edf3);
+  cursor: pointer;
+  user-select: none;
+  transition: background .15s, border-color .15s, transform .1s, opacity .15s;
+  max-width: 720px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
+.url-banner:hover {
+  background: rgba(28, 33, 40, 0.98);
+  border-color: var(--accent, #58a6ff);
+  transform: translate(-50%, -1px);
+}
+.url-banner:active { transform: translateY(0); }
+.url-banner.copied {
+  background: rgba(34, 197, 94, .25);
+  border-color: var(--good, #3fb950);
+}
+.url-banner-label {
+  font-size: .85rem;
+  line-height: 1;
+}
+.url-banner-url {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: .78rem;
+  color: var(--fg-dim, #8b949e);
+  background: transparent;
+  padding: 0;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.url-banner:hover .url-banner-url  { color: var(--fg, #e6edf3); }
+.url-banner-copy {
+  font-size: .85rem;
+  color: var(--fg-mute, #6e7681);
+  line-height: 1;
+}
+.url-banner:hover .url-banner-copy { color: var(--accent, #58a6ff); }
+
+@media (max-width: 720px) {
+  .url-banner { max-width: 240px; }
+  .url-banner-url { max-width: 170px; }
+}
+
