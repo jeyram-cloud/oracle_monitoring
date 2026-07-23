@@ -1,0 +1,2332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oracle 23ai Monitor</title>
+  <script>
+    // Preserve ?container= and ASH tab state (ash_cat/ash_win/ash_scp) across
+    // page reloads triggered by the JS-driven auto-refresh. The browser-side
+    // auto-refresh code reads ash_* from the URL when restoring state, and
+    // re-uses ?container= to keep the user on the same DB.
+  </script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    /* ---------------------------------------------------------------
+       THEME TOKENS — single source of truth, switched by [data-theme]
+       on the <html> element.  Defaults to dark; light = "light".
+       --------------------------------------------------------------- */
+    :root,
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:           #0d1117;
+      --bg-1:           #11161d;
+      --bg-2:           #161b22;
+      --bg-3:           #1c2128;
+      --border:         #30363d;
+      --border-soft:    #21262d;
+      --fg:             #e6edf3;
+      --fg-dim:         #8b949e;
+      --fg-mute:        #6e7681;
+      --accent:         #58a6ff;
+      --accent-2:       #1f6feb;
+      --accent-glow:    rgba(88, 166, 255, 0.45);
+      --good:           #3fb950;
+      --warn:           #d29922;
+      --bad:            #f85149;
+      --card-shadow:    0 1px 0 rgba(255,255,255,0.03) inset,
+                        0 1px 2px rgba(0,0,0,0.4),
+                        0 6px 18px rgba(0,0,0,0.45);
+      --card-shadow-hi: 0 1px 0 rgba(255,255,255,0.05) inset,
+                        0 4px 8px rgba(0,0,0,0.4),
+                        0 18px 40px rgba(0,0,0,0.55);
+      --grad-card:      linear-gradient(160deg, #161b22 0%, #11161d 100%);
+      --grad-header:    linear-gradient(160deg, #161b22 0%, #0d1117 100%);
+      --grad-accent:    linear-gradient(135deg, #1f6feb 0%, #58a6ff 100%);
+      --code-bg:        #0a0d12;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:           #f6f8fa;
+      --bg-1:           #ffffff;
+      --bg-2:           #ffffff;
+      --bg-3:           #f0f3f6;
+      --border:         #d0d7de;
+      --border-soft:    #e6ebf0;
+      --fg:             #1f2328;
+      --fg-dim:         #57606a;
+      --fg-mute:        #8c959f;
+      --accent:         #0969da;
+      --accent-2:       #218bff;
+      --accent-glow:    rgba(9, 105, 218, 0.30);
+      --good:           #1a7f37;
+      --warn:           #9a6700;
+      --bad:            #cf222e;
+      --card-shadow:    0 1px 0 rgba(255,255,255,0.7) inset,
+                        0 1px 2px rgba(31,35,40,0.08),
+                        0 8px 24px rgba(31,35,40,0.10);
+      --card-shadow-hi: 0 1px 0 rgba(255,255,255,0.8) inset,
+                        0 4px 12px rgba(31,35,40,0.10),
+                        0 20px 50px rgba(31,35,40,0.20);
+      --grad-card:      linear-gradient(160deg, #ffffff 0%, #f6f8fa 100%);
+      --grad-header:    linear-gradient(160deg, #ffffff 0%, #eef2f6 100%);
+      --grad-accent:    linear-gradient(135deg, #0969da 0%, #218bff 100%);
+      --code-bg:        #f0f3f6;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      margin: 0; padding: 0;
+      background:
+        radial-gradient(1200px 600px at 20% -10%, var(--accent-glow), transparent 60%),
+        radial-gradient(900px 500px at 100% 0%,  var(--accent-glow), transparent 60%),
+        var(--bg-0);
+      color: var(--fg);
+      display: grid; grid-template-columns: 240px 1fr; min-height: 100vh;
+      transition: background-color .25s ease, color .25s ease;
+    }
+    aside { background: var(--grad-header); border-right: 1px solid var(--border);
+            padding: 1rem .8rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    aside h2 { margin: 0 0 .6rem 0; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    aside .env-group { margin-bottom: 1rem; }
+    .container-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                      color: var(--fg); text-decoration: none; font-size: .88rem;
+                      border: 1px solid transparent; transition: background-color .15s ease; }
+    .container-link:hover { background: var(--bg-2); }
+    .container-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                              border-color: var(--accent-2); color: var(--accent); }
+    .container-link .cid { display: block; font-size: .68rem; color: var(--fg-dim); margin-top: .15rem; }
+    .container-link .tag { display: inline-block; font-size: .62rem; padding: .05rem .35rem;
+                            background: var(--bg-3); color: var(--fg-dim); border-radius: 3px; margin-right: .2rem; }
+    .container-link .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+                           background: var(--good); margin-right: .35rem; vertical-align: middle; }
+    .container-link.down .dot { background: var(--bad); }
+    .container-link.starting .dot { background: var(--warn); animation: pulse 1.6s infinite; }
+    main { padding: 1.25rem 1.5rem; }
+    .picker { padding: 0 0 1rem 0; border-bottom: 1px solid var(--border-soft); margin-bottom: .8rem; }
+    .picker label { font-size: .72rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: .06em; display: block; margin-bottom: .35rem; }
+    .picker select { width: 100%; padding: .45rem .5rem; background: var(--bg-2); color: var(--fg);
+                     border: 1px solid var(--border); border-radius: 5px; font-size: .9rem; }
+    .picker button { font-size: .72rem; padding: .3rem .55rem; margin-right: .25rem;
+                     background: var(--bg-0); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+    .picker button:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+
+    /* Header bar — 3D glass effect with gradient + animated accent line */
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.25rem; margin: -1.25rem -1.5rem 1.25rem -1.5rem;
+      background: var(--grad-header);
+      position: relative;
+      box-shadow: var(--card-shadow);
+    }
+    header::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: .6;
+    }
+    h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
+    h1 .pulse { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%;
+                background: var(--good); margin-right: .55rem; animation: pulse 1.6s infinite;
+                box-shadow: 0 0 12px var(--good); vertical-align: middle; }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); }
+                       50%     { opacity: .35; transform: scale(.85); } }
+    .meta { color: var(--fg-dim); font-size: .85rem; }
+    a { color: var(--accent); text-decoration: none; }
+    .conn-banner { background: color-mix(in srgb, var(--bad) 15%, transparent);
+                   border: 1px solid var(--bad); color: var(--bad);
+                   padding: .6rem .8rem; border-radius: 6px; margin-bottom: 1rem; font-size: .85rem; }
+    .section { margin-bottom: 1.5rem; }
+    .section h2 { font-size: 1rem; color: var(--warn); margin: 0 0 .6rem 0;
+                  text-transform: uppercase; letter-spacing: .04em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+            gap: 1rem; }
+
+    /* ---- 3D card with hover lift, gradient sheen, glow border on focus ---- */
+    .card {
+      position: relative;
+      background: var(--grad-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: .8rem 1rem;
+      box-shadow: var(--card-shadow);
+      transform: translateZ(0);
+      transition: transform .22s cubic-bezier(.2,.7,.2,1),
+                  box-shadow .22s ease, border-color .22s ease;
+      will-change: transform;
+    }
+    .card::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: linear-gradient(160deg, rgba(255,255,255,.04) 0%, transparent 35%);
+    }
+    .card:hover { transform: translateY(-2px) scale(1.005);
+                  box-shadow: var(--card-shadow-hi);
+                  border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+    .card h3 { margin: 0 0 .6rem 0; font-size: .92rem; color: var(--accent);
+               display: flex; justify-content: space-between; align-items: center; }
+    .card h3 .badge { font-size: .75rem; color: var(--fg-dim); font-weight: normal; }
+
+    /* Maximize / restore control on every card */
+    .card .max-btn {
+      position: absolute; top: 6px; right: 8px; z-index: 2;
+      width: 26px; height: 26px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--bg-3); color: var(--fg-dim);
+      border: 1px solid var(--border); border-radius: 6px;
+      font-size: .85rem; cursor: pointer; line-height: 1;
+      opacity: 0; transition: opacity .15s ease, background-color .15s ease, color .15s ease;
+    }
+    .card:hover .max-btn { opacity: 1; }
+    .card.maximized .max-btn { opacity: 1; }
+    .card .max-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .card.maximized {
+      position: fixed !important; inset: 24px !important;
+      width: auto !important; height: auto !important;
+      z-index: 9999;
+      border-radius: 14px;
+      box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px var(--accent) inset;
+      background: var(--bg-1);
+      animation: max-pop .22s cubic-bezier(.2,.7,.2,1);
+    }
+    @keyframes max-pop { 0% { transform: scale(.96); opacity: 0; }
+                         100% { transform: scale(1);   opacity: 1; } }
+    .card.maximized::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: linear-gradient(160deg, rgba(88,166,255,.08) 0%, transparent 40%);
+    }
+    .card.maximized > * { position: relative; z-index: 1; }
+    .card.maximized .chart { height: calc(100vh - 200px) !important; }
+    .card.maximized table { max-height: calc(100vh - 240px); }
+    /* When a card is maximized, dim the rest of the page */
+    body.has-max .card:not(.maximized) { opacity: .15; pointer-events: none; filter: blur(.5px); transition: opacity .2s ease, filter .2s ease; }
+
+    .tabs { display: flex; gap: .25rem; margin-bottom: .5rem; flex-wrap: wrap; }
+    .tab { font-size: .72rem; padding: .2rem .55rem; border: 1px solid var(--border);
+           background: var(--bg-0); color: var(--fg-dim); border-radius: 4px; cursor: pointer; }
+    .tab:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--fg); }
+    .tab.active { background: var(--grad-accent); color: #fff; border-color: var(--accent-2);
+                  box-shadow: 0 2px 8px var(--accent-glow); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    th, td { padding: .35rem .55rem; text-align: left; border-bottom: 1px solid var(--border-soft);
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }
+    th { color: var(--fg-dim); font-weight: 600; background: var(--bg-2); position: sticky; top: 0; }
+    tbody tr:hover { background: var(--bg-3); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pct-high { color: var(--bad); font-weight: 600; }
+    .pct-ok   { color: var(--good); }
+    .pct-warn { color: var(--warn); }
+    .empty { color: var(--fg-dim); font-style: italic; padding: .4rem 0; font-size: .82rem; }
+    .chart { width: 100%; height: 260px; }
+    .ash-subtab { font-size: .68rem; padding: .25rem .5rem; border: 1px solid var(--border);
+                  background: var(--bg-0); color: var(--fg-dim); border-radius: 4px; cursor: pointer; }
+    .ash-subtab:hover { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+    .ash-subtab.active { background: var(--grad-accent); color: #fff; border-color: var(--accent-2);
+                         box-shadow: 0 2px 8px var(--accent-glow); }
+    .ash-select { padding: .35rem .5rem; background: var(--bg-2); color: var(--fg);
+                  border: 1px solid var(--border); border-radius: 5px; font-size: .82rem; }
+
+    /* 3D chart canvas — radial gradient that gives the pie a "lit from above"
+       look, and a soft inset shadow on bar/line charts.  Themes flip the
+       gradient endpoints via the .chart-3d variable. */
+    .chart, #ash-chart { position: relative; }
+    .chart::before {
+      content: ""; position: absolute; inset: 4px; border-radius: 8px; pointer-events: none;
+      background: radial-gradient(circle at 35% 18%,
+                                 color-mix(in srgb, var(--accent) 14%, transparent) 0%,
+                                 transparent 55%);
+      z-index: 0;
+    }
+    .chart > div, #ash-chart > div { position: relative; z-index: 1; }
+
+    /* 3D pie shadow ring — drawn behind the pie so it looks lifted */
+    .pie-shadow { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%);
+                  width: 70%; aspect-ratio: 1/1; border-radius: 50%;
+                  background: radial-gradient(ellipse at center,
+                                             rgba(0,0,0,.32) 0%,
+                                             rgba(0,0,0,.16) 35%,
+                                             transparent 70%);
+                     filter: blur(6px); pointer-events: none; z-index: 0; }
+    :root[data-theme="light"] .pie-shadow {
+      background: radial-gradient(ellipse at center,
+                                 rgba(31,35,40,.20) 0%,
+                                 rgba(31,35,40,.10) 35%,
+                                 transparent 70%);
+    }
+
+    /* ---- Header controls (refresh, auto-refresh, theme toggle) ---- */
+    .hdr-controls { display: flex; align-items: center; gap: .5rem; }
+    .hdr-btn { background: var(--bg-2); color: var(--fg);
+               border: 1px solid var(--border); border-radius: 6px;
+               padding: .3rem .6rem; font: inherit; font-size: .8rem; cursor: pointer;
+               transition: background-color .15s ease, transform .1s ease; }
+    .hdr-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .hdr-btn:active { transform: scale(.96); }
+    .hdr-btn[aria-pressed="true"] { background: var(--grad-accent); color: #fff; border-color: var(--accent-2); }
+    .hdr-btn.theme-btn { padding: .3rem .5rem; font-size: 1rem; }
+    .hdr-clock { font-variant-numeric: tabular-nums; font-size: .8rem; color: var(--fg-dim);
+                 padding: .3rem .55rem; border: 1px solid var(--border); border-radius: 6px;
+                 background: var(--bg-2); }
+
+    /* -------- Clean text view of dbms_xplan output -------- */
+    .xplan-wrap { display: flex; flex-direction: column; gap: .35rem; margin-top: .35rem; }
+    .xplan-block { background: var(--bg-0); border: 1px solid var(--border);
+                   border-radius: 5px; padding: .35rem .55rem; }
+    .xplan-block-head { font-size: .7rem; font-weight: 600; color: var(--accent);
+                        margin-bottom: .25rem; letter-spacing: .02em; }
+    .xplan-pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                 font-size: .72rem; line-height: 1.4; color: var(--fg);
+                 background: var(--bg-2); border: 1px solid var(--border);
+                 border-radius: 4px; padding: .45rem .6rem; margin: 0;
+                 white-space: pre; overflow-x: auto; max-height: 320px; overflow-y: auto; }
+    .xplan-section { background: var(--bg-0); border-style: dashed; }
+    .xplan-meta { font-size: .75rem; color: var(--fg-dim); padding: .15rem .3rem;
+                  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .xplan-text { font-size: .75rem; color: var(--fg); padding: .15rem .3rem; }
+    .xplan-hint { font-size: .68rem; color: var(--fg-dim); margin-top: .3rem;
+                  padding: .25rem .35rem; border-top: 1px dashed var(--border); }
+
+    /* Per-section maximize button (inside .xplan-block) */
+    .xplan-block { position: relative; }
+    .xplan-block .xplan-max {
+      position: absolute; top: 4px; right: 4px;
+      width: 1.6rem; height: 1.6rem; line-height: 1.55rem; text-align: center;
+      font-size: .9rem; padding: 0; border-radius: 4px;
+      background: var(--bg-2); color: var(--fg-dim);
+      border: 1px solid var(--border); cursor: pointer;
+      opacity: 0; transition: opacity .15s ease, background-color .15s ease, transform .1s ease;
+      z-index: 2;
+    }
+    .xplan-block:hover .xplan-max,
+    .xplan-block.xplan-maxed .xplan-max { opacity: 1; }
+    .xplan-block .xplan-max:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .xplan-block .xplan-max:active { transform: scale(.94); }
+
+    /* Full-page button (⛶⛶) */
+    .xplan-block .xplan-full {
+      position: absolute; top: 4px; right: 30px;
+      width: 1.6rem; height: 1.6rem; line-height: 1.55rem; text-align: center;
+      font-size: .8rem; padding: 0; border-radius: 4px;
+      background: var(--bg-2); color: var(--fg-dim);
+      border: 1px solid var(--border); cursor: pointer;
+      opacity: 0; transition: opacity .15s ease, background-color .15s ease, transform .1s ease;
+      z-index: 2;
+    }
+    .xplan-block:hover .xplan-full,
+    .xplan-block.xplan-maxed .xplan-full { opacity: 1; }
+    .xplan-block .xplan-full:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .xplan-block .xplan-full:active { transform: scale(.94); }
+
+    /* When one section is maximized, dim siblings inside the same .tuning-result */
+    .tuning-result:has(.xplan-block.xplan-maxed) .xplan-block:not(.xplan-maxed) {
+      opacity: .25; filter: blur(.5px); pointer-events: none; transition: opacity .2s ease, filter .2s ease;
+    }
+    .tuning-result .xplan-block.xplan-maxed {
+      position: relative; z-index: 5;
+      background: var(--bg-0);
+      box-shadow: 0 0 0 1px var(--accent-2), 0 8px 32px rgba(0,0,0,.45);
+    }
+    .tuning-result .xplan-block.xplan-maxed .xplan-pre {
+      max-height: calc(100vh - 240px);
+      font-size: .78rem; line-height: 1.45;
+    }
+
+    /* Full-page overlay modal: triggered by xplan-full button on each section */
+    .xplan-modal-backdrop {
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(5, 8, 12, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 2.5rem 2rem;
+      animation: xplan-fade-in .18s ease-out;
+    }
+    @keyframes xplan-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    .xplan-modal {
+      background: var(--bg-1);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+      width: min(1400px, 96vw);
+      height: min(92vh, 920px);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+    .xplan-modal-head {
+      display: flex; align-items: center; gap: .55rem;
+      padding: .65rem .9rem;
+      background: var(--bg-2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .xplan-modal-head .title {
+      flex: 1; font-size: .92rem; font-weight: 600; color: var(--fg);
+      letter-spacing: .01em;
+    }
+    .xplan-modal-head .icon-btn {
+      background: var(--bg-0); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 5px;
+      width: 1.9rem; height: 1.9rem; line-height: 1;
+      font-size: .95rem; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background-color .15s ease, color .15s ease, transform .1s ease;
+    }
+    .xplan-modal-head .icon-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .xplan-modal-head .icon-btn:active { transform: scale(.95); }
+    .xplan-modal-body {
+      flex: 1; overflow: auto; padding: .9rem 1.1rem;
+      font-size: .82rem; line-height: 1.5;
+    }
+    .xplan-modal-body pre {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: .82rem; line-height: 1.5; color: var(--fg);
+      background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: 6px; padding: .8rem 1rem; margin: 0;
+      white-space: pre; overflow-x: auto;
+    }
+    .xplan-modal-body .xplan-modal-section { margin-bottom: 1.1rem; }
+    .xplan-modal-body .xplan-modal-section:last-child { margin-bottom: 0; }
+    .xplan-modal-body .xplan-modal-section h3 {
+      margin: 0 0 .4rem 0; padding-bottom: .25rem;
+      font-size: .82rem; color: var(--accent);
+      border-bottom: 1px dashed var(--border);
+      letter-spacing: .02em; font-weight: 600;
+    }
+    .xplan-modal-body .xplan-modal-section h3 .meta {
+      font-weight: 400; color: var(--fg-dim); margin-left: .35rem; font-size: .72rem;
+    }
+  </style>
+  <link rel="stylesheet" href="/static/glass.css">
+</head>
+<body>
+  <aside>
+    <h2>Containers</h2>
+    {% set envs = containers | map(attribute='env') | unique | list %}
+    {% for env in envs %}
+      <div class="env-group">
+        <h2>{{ env }}</h2>
+        {% for c in containers if c.env == env %}
+          <a class="container-link {% if c.id == active_container %}active{% endif %}"
+             data-cid="{{ c.id }}"
+             href="/?container={{ c.id }}">
+            <span class="dot"></span>{{ c.display_name }}
+            <span class="cid">{{ c.host }}:{{ c.port }}/{{ c.service_name }}</span>
+            {% if c.tags %}<span class="cid">
+              {% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}
+            </span>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    <form class="picker" method="get" action="/">
+      <label for="container">Container:</label>
+      <select name="container" id="container" onchange="this.form.submit()">
+        {% set all = [{'id': '', 'display_name': '— select —'}] %}
+        {% for c in containers %}{% set _ = all.append(c) %}{% endfor %}
+        {% for c in all %}
+          <option value="{{ c.id }}" {% if c.id == active_container %}selected{% endif %}>{{ c.display_name }}{% if c.id %} — {{ c.host }}:{{ c.port }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <noscript><button type="submit">Go</button></noscript>
+      <span class="env-group" style="display:inline-block;margin-left:.5rem">
+        {% if active_container %}
+          <button type="button" onclick="containerAction('start','{{ active_container }}')">Start</button>
+          <button type="button" onclick="containerAction('restart','{{ active_container }}')">Restart</button>
+          <button type="button" onclick="containerAction('stop','{{ active_container }}')">Stop</button>
+        {% endif %}
+      </span>
+    </form>
+    <div class="env-group" style="padding:0 1.5rem .5rem 0">
+      <a class="container-link" data-cid="" href="/api/containers" target="_blank">JSON: /api/containers</a>
+    </div>
+    <div class="env-group" style="padding:0 1.5rem .5rem 0">
+      <h2>Tools</h2>
+      <a class="container-link" data-cid="" href="/sql/console?container={{ active_container }}">⌨️ SQL Console</a>
+      <a class="container-link" data-cid="" href="/sql/tuning?container={{ active_container }}">🔧 SQL Tuning</a>
+      <a class="container-link" data-cid="" href="/storage?container={{ active_container }}" style="color:#58a6ff;">💾 Storage</a>
+      <a class="container-link" data-cid="" href="/partitions?container={{ active_container }}" style="color:#a371f7;">🧩 Partitions</a>
+      <a class="container-link" data-cid="" href="/alerts/ts?container={{ active_container }}" style="color:#d29922;">📦 Tablespace Alerts</a>
+      <a class="container-link" data-cid="" href="/blocking?container={{ active_container }}" style="color:#f85149;">🧱 Blocking</a>
+      <a class="container-link" data-cid="" href="/server_health?container={{ active_container }}" style="color:#3fb950;">🩺 Server Health</a>
+      <a class="container-link" data-cid="" href="/top?container={{ active_container }}">⚡ Top Activities</a>
+      <a class="container-link" data-cid="" href="/alerts?container={{ active_container }}" style="color:#d29922;">🚨 Alerts</a>
+      <a class="container-link" data-cid="" href="/alert_log?container={{ active_container }}" style="color:#d29922;">🚨 Alert Log</a>
+      <a class="container-link" data-cid="" href="/os_commands?container={{ active_container }}" style="color:#58a6ff;">🐚 OS Commands</a>
+      <a class="container-link" data-cid="" href="/awr?container={{ active_container }}" style="color:#fb923c;">🧪 AWR Analyzer</a>
+      <a class="container-link" data-cid="" href="/tunas360?container={{ active_container }}" style="color:#a78bfa;">📈 tunas360</a>
+      <a class="container-link" data-cid="" href="/reports?container={{ active_container }}" style="color:#58a6ff;">📑 Reports</a>
+      <a class="container-link" data-cid="" href="/chat?container={{ active_container }}" style="color:#a78bfa;">🤖 AI Assistant</a>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <h1><span class="pulse"></span>Oracle 23ai Monitor
+        <span class="meta" style="margin-left:.6rem">— {{ active_container }}</span>
+      </h1>
+      <div class="hdr-controls">
+        <a href="/api/metrics?container={{ active_container }}">JSON API</a>
+        <a href="/healthz?container={{ active_container }}">Health</a>
+        <a href="#ash-analytics">ASH Analytics</a>
+        <a href="#sql-tuning" style="color:#f0883e;">SQL Tuning</a>
+        <button type="button" id="refresh-now" class="hdr-btn" title="Refresh metrics now">🔄 Refresh Now</button>
+        <button type="button" id="auto-refresh-toggle" class="hdr-btn" aria-pressed="true" title="Toggle auto-refresh">⏱ Auto-refresh: ON</button>
+        <select id="auto-refresh-interval" class="hdr-btn" title="Auto-refresh interval" style="cursor:pointer;">
+          <option value="5">5s</option>
+          <option value="10">10s</option>
+          <option value="30">30s</option>
+          <option value="60">60s</option>
+        </select>
+        <span class="hdr-clock" title="Last refresh time">Last update: <span id="last-update">—</span></span>
+        <button type="button" id="theme-toggle" class="hdr-btn theme-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+      </div>
+    </header>
+
+    {% if data.get('__error__') %}
+      <div class="conn-banner">
+        <strong>Connection failed for '{{ active_container }}':</strong> {{ data['__error__'] }}
+        <div style="margin-top:.3rem">Update credentials with <code>PUT /api/containers/{{ active_container }}</code>.</div>
+      </div>
+    {% endif %}
+
+  {% set groups = {
+    'Instance & Database': ['instance','db_info','memory_target','parameters'],
+    'Storage & Space':     ['tablespaces','datafiles','temp_usage','ts_free_space','tablespace_files','undo_usage','redo_log'],
+    'Activity & Sessions': ['sessions','cursors_open','long_ops','blocking_locks','users','users_count','tables_count','invalid_objects'],
+    'Performance & Waits': ['top_waits','wait_classes','resmgr','redo_switches','arch_dest','system_stats'],
+    'Memory & SQL':        ['sga_components','pga_stats','db_cache_advice','pga_target_advice','shared_pool_miss','sql_count'],
+    'Top Segments & SQL':  ['largest_tables','largest_indexes','largest_lobs','top_sql_by_elapsed','top_sql_by_buffer_gets','top_sql_by_disk_reads'],
+  } %}
+
+  {% set num_cols = ['mb','mb_total','mb_used','mb_free','cnt','pct_used','pct','time_waited_sec',
+                     'avg_wait_sec','total_waits','gets','gethits','reloads','invalidations',
+                     'hit_ratio','pin_ratio','elapsed_sec','sofar','totalwork','buffer_gets',
+                     'disk_reads','executions','open_cursors','gets_per_exec','est_hit_pct',
+                     'est_overalloc','est_reads','est_mb','active_sessions','queue_length',
+                     'cpu_wait_time','consumed_cpu_time','factor','value','total_mb','free_mb',
+                     'total_users','total_tables','total_sql','switches','time_waited','elapsed_seconds'] %}
+
+  {% macro chart_card(key, rows, chart_type) %}
+    <div class="card" data-card="{{ key }}">
+      <button class="max-btn" type="button" data-max-for="{{ key }}" aria-label="Maximize card" title="Maximize">⛶</button>
+      <h3>
+        {{ key | replace('_',' ') | title }}
+        <span class="badge">{{ rows | length }} row{{ '' if rows|length == 1 else 's' }}</span>
+      </h3>
+      <div class="tabs">
+        <div class="tab active" data-target="chart-{{ key }}">Chart</div>
+        <div class="tab" data-target="table-{{ key }}">Table</div>
+      </div>
+      <div class="panel active" id="chart-{{ key }}">
+        <div class="chart" id="plot-{{ key }}"></div>
+      </div>
+      <div class="panel" id="table-{{ key }}">
+        {% if rows %}
+        <table>
+          <thead><tr>{% for k in rows[0].keys() %}<th class="{{ 'num' if k in num_cols else '' }}">{{ k }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                {% for k, v in r.items() %}
+                  {% if k in ['pct_used','pct'] %}
+                    <td class="num {{ 'pct-high' if (v|string|float) >= 90 else ('pct-warn' if (v|string|float) >= 75 else 'pct-ok') }}">{{ v }}</td>
+                  {% elif k in ['hit_ratio','pin_ratio','est_hit_pct'] %}
+                    <td class="num {{ 'pct-ok' if (v|string|float) >= 95 else ('pct-warn' if (v|string|float) >= 85 else 'pct-high') }}">{{ v }}</td>
+                  {% elif v is number %}
+                    <td class="num">{{ v }}</td>
+                  {% else %}
+                    <td title="{{ v }}">{{ v }}</td>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          <div class="empty">no rows</div>
+        {% endif %}
+      </div>
+    </div>
+  {% endmacro %}
+
+  {% for section, keys in groups.items() %}
+    <div class="section">
+      <h2>{{ section }}</h2>
+      <div class="grid">
+        {% for key in keys %}
+          {% set rows = data.get(key, []) %}
+          {% if key in ['tablespaces','sga_components','pga_stats','wait_classes','top_waits','db_cache_advice','pga_target_advice','system_stats','largest_tables','largest_indexes','largest_lobs','top_sql_by_elapsed','top_sql_by_buffer_gets','top_sql_by_disk_reads','tablespace_files','memory_target','shared_pool_miss'] %}
+            {{ chart_card(key, rows, 'auto') }}
+          {% else %}
+            <div class="card" data-card="{{ key }}">
+              <button class="max-btn" type="button" data-max-for="{{ key }}" aria-label="Maximize card" title="Maximize">⛶</button>
+              <h3>{{ key | replace('_',' ') | title }}
+                <span class="badge">{{ rows | length }} row{{ '' if rows|length == 1 else 's' }}</span>
+              </h3>
+              {% if rows %}
+              <table>
+                <thead><tr>{% for k in rows[0].keys() %}<th class="{{ 'num' if k in num_cols else '' }}">{{ k }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                  {% for r in rows %}
+                    <tr>
+                      {% for k, v in r.items() %}
+                        {% if k in ['pct_used','pct'] %}
+                          <td class="num {{ 'pct-high' if (v|string|float) >= 90 else ('pct-warn' if (v|string|float) >= 75 else 'pct-ok') }}">{{ v }}</td>
+                        {% elif k in ['hit_ratio','pin_ratio','est_hit_pct'] %}
+                          <td class="num {{ 'pct-ok' if (v|string|float) >= 95 else ('pct-warn' if (v|string|float) >= 85 else 'pct-high') }}">{{ v }}</td>
+                        {% elif v is number %}
+                          <td class="num">{{ v }}</td>
+                        {% else %}
+                          <td title="{{ v }}">{{ v }}</td>
+                        {% endif %}
+                      {% endfor %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% else %}
+                <div class="empty">no rows</div>
+              {% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+
+  {# ASH analytics tab #}
+  <div class="section" id="ash-analytics">
+    <h2>ASH Analytics</h2>
+    <div class="card" data-card="ash-analytics" style="padding: 1rem;">
+      <button class="max-btn" type="button" data-max-for="ash-analytics" aria-label="Maximize card" title="Maximize">⛶</button>
+      <div class="ash-controls" style="display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; align-items: center;">
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">Sub-Category</label>
+          <div class="ash-subtabs" style="display:flex; flex-wrap:wrap; gap:.25rem;">
+            {% for cat in ash_categories %}
+              <button class="ash-subtab {% if cat.key == ash_active_cat %}active{% endif %}"
+                      data-cat="{{ cat.key }}"
+                      data-chart="{{ cat.chart }}"
+                      data-title="{{ cat.title }}">{{ cat.key }} {{ cat.title }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">Time Window</label>
+          <select id="ash-window" class="ash-select">
+            {% for w in ash_windows %}
+              <option value="{{ w.key }}" {% if w.key == ash_active_win %}selected{% endif %}>{{ w.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">Scope</label>
+          <select id="ash-scope" class="ash-select">
+            {% for s in ash_scopes %}
+              <option value="{{ s.key }}" {% if s.key == ash_active_scp %}selected{% endif %}>{{ s.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">Top N</label>
+          <input id="ash-top" class="ash-select" type="number" min="5" max="50" value="15" style="width:5rem;">
+        </div>
+      </div>
+      <div id="ash-chart-title" style="font-size:.95rem; color:#58a6ff; margin-bottom:.5rem; font-weight:bold;">6a. Top Timed Classes — 1 day — Cluster</div>
+      <div id="ash-chart" class="chart" style="height: 420px;"></div>
+      <div id="ash-table" style="margin-top:.5rem; max-height: 220px; overflow:auto;"></div>
+    </div>
+  </div>
+
+  {# Server Health moved to a dedicated page at /server_health. #}
+
+  {# SQL Tuning tab — Kerry Osborne scripts + AI analyze #}
+  <div class="section" id="sql-tuning">
+    <h2>SQL Tuning</h2>
+    <div class="card" data-card="sql-tuning" style="padding: 1rem;">
+      <button class="max-btn" type="button" data-max-for="sql-tuning" aria-label="Maximize card" title="Maximize">⛶</button>
+      <div class="tuning-controls" style="display: flex; gap: .8rem; flex-wrap: wrap; align-items: end; margin-bottom: .9rem;">
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">SQL_ID</label>
+          <input id="tuning-sqlid" class="ash-select" type="text" placeholder="e.g. 1n1bm7xa28vtq" value="" style="width:11rem; padding:.35rem .5rem; background:#161b22; color:#e6edf3; border:1px solid #30363d; border-radius:5px; font-family:monospace;">
+        </div>
+        <div>
+          <label style="font-size:.7rem; color:#8b949e; text-transform:uppercase; display:block; margin-bottom:.2rem;">Container</label>
+          <select id="tuning-container" class="ash-select">
+            <option value="">{{ default_cid or "default" }}</option>
+          </select>
+        </div>
+        <div>
+          <button id="tuning-runall"  class="ash-subtab" style="background:#1f6feb22; border-color:#1f6feb; color:#58a6ff;">▶ Run All Reports</button>
+          <button id="tuning-ai"      class="ash-subtab" style="background:#f0883e22; border-color:#f0883e; color:#f0883e; font-weight:bold;">🤖 AI Tuning Advisor</button>
+        </div>
+        <div style="margin-left:auto; font-size:.8rem; color:#8b949e;">
+          <span id="tuning-status">idle</span>
+        </div>
+      </div>
+
+      <div id="tuning-ai-panel" style="display:none; margin-bottom: 1rem; padding: .8rem; background:#0d1117; border:1px solid #30363d; border-radius:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.5rem;">
+          <strong style="color:#f0883e;">AI Tuning Advisor — llama3</strong>
+          <span id="tuning-ai-status" style="font-size:.75rem; color:#8b949e;"></span>
+        </div>
+        <pre id="tuning-ai-output" style="white-space: pre-wrap; font-size:.85rem; color:#e6edf3; max-height: 600px; overflow:auto; margin:0; font-family: -apple-system, BlinkMacSystemFont, sans-serif;"></pre>
+      </div>
+
+      <div id="tuning-categories" style="display: flex; flex-direction: column; gap: .6rem;">
+        <em style="color:#8b949e;">Loading script catalog…</em>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Tab toggling
+    document.addEventListener('click', (e) => {
+      if (e.target.classList.contains('tab')) {
+        const card = e.target.closest('.card');
+        card.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        e.target.classList.add('active');
+        const target = e.target.dataset.target;
+        card.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        card.querySelector('#' + target).classList.add('active');
+        // If a Plotly chart is in the newly-shown panel, resize it
+        const plotEl = card.querySelector('[id^=plot-]');
+        if (plotEl && target === 'chart-' + plotEl.id.replace('plot-','')) {
+          Plotly.Plots.resize(plotEl);
+        }
+      }
+    });
+
+    // Theme-aware Plotly palettes.  Each set is tuned for the corresponding
+    // surface so the chart text/lines stay readable in both dark and light.
+    const PALETTE = {
+      dark: {
+        colors: ['#58a6ff','#f0883e','#56d364','#d29922','#bc8cff','#f85149','#39c5cf','#7d8590','#db61a2','#8ddb53','#1f6feb','#fb8500','#bb9af7','#7aa2f7','#ff9e64'],
+        // Each slice gets a 3-stop gradient: top highlight → mid color → bottom shadow
+        gradient: (hex) => {
+          const c = hexToRgb(hex);
+          return [[0.0, `rgba(${c.r},${c.g},${c.b},0.55)`],
+                  [0.5, hex],
+                  [1.0, `rgba(${Math.max(0,c.r-60)},${Math.max(0,c.g-60)},${Math.max(0,c.b-60)},0.95)`]];
+        },
+        layout: {
+          paper_bgcolor: '#0d1117',
+          plot_bgcolor:  '#0d1117',
+          font: { color: '#e6edf3', size: 11, family: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif' },
+          margin: { t: 24, r: 14, b: 50, l: 50 },
+          xaxis: { gridcolor: 'rgba(88,166,255,.10)', zerolinecolor: 'rgba(88,166,255,.18)' },
+          yaxis: { gridcolor: 'rgba(88,166,255,.10)', zerolinecolor: 'rgba(88,166,255,.18)' },
+        },
+      },
+      light: {
+        colors: ['#0969da','#bc4c00','#1a7f37','#9a6700','#8250df','#cf222e','#1b7c83','#57606a','#bf3989','#4d6b1f','#218bff','#dd5e00','#6639ba','#0c4cb8','#d15704'],
+        gradient: (hex) => {
+          const c = hexToRgb(hex);
+          return [[0.0, `rgba(${Math.min(255,c.r+30)},${Math.min(255,c.g+30)},${Math.min(255,c.b+30)},0.55)`],
+                  [0.5, hex],
+                  [1.0, `rgba(${Math.max(0,c.r-40)},${Math.max(0,c.g-40)},${Math.max(0,c.b-40)},0.95)`]];
+        },
+        layout: {
+          paper_bgcolor: '#ffffff',
+          plot_bgcolor:  '#fafbfc',
+          font: { color: '#1f2328', size: 11, family: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif' },
+          margin: { t: 24, r: 14, b: 50, l: 50 },
+          xaxis: { gridcolor: 'rgba(9,105,218,.10)', zerolinecolor: 'rgba(9,105,218,.18)' },
+          yaxis: { gridcolor: 'rgba(9,105,218,.10)', zerolinecolor: 'rgba(9,105,218,.18)' },
+        },
+      },
+    };
+    const DARK = PALETTE.dark.layout;  // legacy alias
+
+    function hexToRgb(hex) {
+      const m = (hex || '#888').replace('#','');
+      const n = parseInt(m.length === 3 ? m.split('').map(c=>c+c).join('') : m, 16);
+      return { r: (n>>16)&255, g: (n>>8)&255, b: n&255 };
+    }
+    function currentPalette() {
+      return (document.documentElement.getAttribute('data-theme') === 'light') ? PALETTE.light : PALETTE.dark;
+    }
+    // 3D effects: pie/donut get a depth gradient (radial fade), bars get a
+    // cylinder-look gradient + thicker outline shadow, lines get a soft glow.
+    const PIE_3D = { pull: 0.04, opacity: 0.96, marker: { line: { width: 2 } } };
+    const BAR_3D = { marker: { line: { width: 0.5 } } };
+    const LINE_3D = { line: { width: 2.5, shape: 'spline' } };
+    function pieTraces(labels, values, colors) {
+      // Return 3D-styled pie slices using a custom colorscale per slice via
+      // multiple traces (each slice as a tiny "exploded" wedge so the depth
+      // shadow is rendered).  Simpler approach: a single pie with a radial
+      // background shadow and "pull" on each slice gives the 3D feel.
+      const pal = currentPalette();
+      const cs = colors.map(c => pal.gradient(c));
+      return [{
+        type: 'pie',
+        hole: 0.45,
+        labels, values,
+        textinfo: 'label+percent',
+        textposition: 'outside',
+        textfont: { size: 10 },
+        pull: labels.map(() => 0.04),
+        marker: {
+          colors: colors,
+          colorscale: undefined,
+          line: { color: 'rgba(255,255,255,.20)', width: 1.5 },
+        },
+        // Plotly draws the shadow under the pie when we set a `marker.colors`
+        // gradient + opacity.  Trick: a second hidden trace draws a slightly
+        // larger dark wedge as a "drop shadow" behind.
+        opacity: 0.95,
+        hovertemplate: '<b>%{label}</b><br>%{value:,}<br>%{percent}<extra></extra>',
+        sort: false,
+        direction: 'clockwise',
+        rotation: 0,
+      }];
+    }
+    function barTraces(xs, ys, color, horizontal) {
+      // 3D bar look: gradient fill + a black bottom edge.
+      return [{
+        type: 'bar',
+        orientation: horizontal ? 'h' : 'v',
+        x: xs, y: ys,
+        marker: {
+          color: color,
+          line: { color: 'rgba(0,0,0,.35)', width: 0.5 },
+        },
+        text: horizontal ? xs.map(v => Number(v).toLocaleString()) : ys.map(v => Number(v).toLocaleString()),
+        textposition: 'outside',
+        textfont: { size: 10 },
+        hovertemplate: '%{y}<br>%{x:,}<extra></extra>',
+      }];
+    }
+    function lineTraces(xs, ys, color) {
+      return [{
+        type: 'scatter',
+        mode: 'lines+markers',
+        x: xs, y: ys,
+        line: { color: color, width: 2.5, shape: 'spline' },
+        marker: { size: 7, color: color, line: { color: '#fff', width: 1 } },
+        fill: 'tozeroy',
+        fillcolor: color + '22',
+        hovertemplate: '%{x}<br>%{y:,}<extra></extra>',
+      }];
+    }
+
+    function buildChart(key, rows) {
+      if (!rows || !rows.length) return;
+      const pal = currentPalette();
+      const C = pal.colors;
+
+      // 3D pie / donut for sizing breakdowns
+      if (key === 'tablespaces') {
+        return pieTraces(
+          rows.map(r => r.tablespace),
+          rows.map(r => Number(r.mb_used) || 0),
+          C
+        );
+      }
+      if (key === 'sga_components' || key === 'pga_stats' || key === 'memory_target' || key === 'tablespace_files') {
+        const labels = rows.map(r => r.component || r.name || r.tablespace);
+        const values = rows.map(r => Number(r.mb) || Number(r.value) || Number(r.total_mb) || 0);
+        return pieTraces(labels, values, C);
+      }
+      if (key === 'wait_classes' || key === 'top_waits') {
+        return barTraces(
+          rows.map(r => Number(r.time_waited_sec) || Number(r.total_waits) || 0),
+          rows.map(r => r.wait_class || r.event),
+          C[0], true
+        );
+      }
+      if (key === 'db_cache_advice' || key === 'pga_target_advice') {
+        return lineTraces(
+          rows.map(r => r.size_factor || r.factor),
+          rows.map(r => Number(r.est_reads) || Number(r.est_hit_pct) || 0),
+          C[0]
+        );
+      }
+      if (key === 'system_stats') {
+        return barTraces(
+          rows.map(r => r.name),
+          rows.map(r => Number(r.value) || 0),
+          C[2], false
+        );
+      }
+      if (key === 'largest_tables' || key === 'largest_indexes' || key === 'largest_lobs') {
+        const rows10 = rows.slice(0, 12);
+        return barTraces(
+          rows10.map(r => Number(r.mb) || 0),
+          rows10.map(r => r.table_name || r.index_name || r.lob_name),
+          C[4], true
+        );
+      }
+      if (key === 'top_sql_by_elapsed' || key === 'top_sql_by_buffer_gets' || key === 'top_sql_by_disk_reads') {
+        const metric = key === 'top_sql_by_elapsed' ? 'elapsed_sec' : (key === 'top_sql_by_buffer_gets' ? 'buffer_gets' : 'disk_reads');
+        const rows10 = rows.slice(0, 12);
+        return barTraces(
+          rows10.map(r => Number(r[metric]) || 0),
+          rows10.map(r => (r.sql_text || '').slice(0, 40)),
+          C[1], true
+        );
+      }
+      if (key === 'shared_pool_miss') {
+        return barTraces(
+          rows.slice(0, 12).map(r => r.namespace),
+          rows.slice(0, 12).map(r => Number(r.gets) || 0),
+          C[2], false
+        );
+      }
+      // fallback
+      const k = Object.keys(rows[0]).find(c => c !== rows[0] && (typeof rows[0][c]) === 'number');
+      return barTraces(
+        rows.map(r => r[Object.keys(r)[0]]),
+        rows.map(r => Number(r[k]) || 0),
+        C[0], false
+      );
+    }
+
+    const charts = {{ charts | tojson }};
+    const __renderCharts = function () {
+      Object.entries(charts).forEach(([key, rows]) => {
+        const el = document.getElementById('plot-' + key);
+        if (!el) return;
+        const traces = buildChart(key, rows);
+        const isPie = traces && traces[0] && traces[0].type === 'pie';
+        const pal = currentPalette();
+        const baseLayout = JSON.parse(JSON.stringify(pal.layout));
+        let layout;
+        if (isPie) {
+          // 3D pie: lifted off the page with a soft drop-shadow rendered via a
+          // shape layer behind the pie.  The radial-gradient background image
+          // on the chart container already provides the depth illusion.
+          layout = Object.assign({}, baseLayout, {
+            showlegend: true,
+            margin: { t: 6, r: 6, b: 6, l: 6 },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            shapes: [{
+              type: 'circle', xref: 'paper', yref: 'paper',
+              x0: 0.06, x1: 0.94, y0: 0.02, y1: 0.92,
+              fillcolor: 'rgba(0,0,0,0.18)', line: { color: 'rgba(0,0,0,0)' },
+              layer: 'below',
+            }],
+          });
+        } else {
+          layout = Object.assign({}, baseLayout, {
+            margin: { t: 18, r: 12, b: 44, l: 56 },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+          });
+        }
+        try {
+          Plotly.react(el, traces, layout, { displayModeBar: false, responsive: true });
+        } catch (e) { /* ignore */ }
+        // Inject the 3D pie shadow ring behind the pie chart
+        if (isPie) {
+          if (!el.querySelector('.pie-shadow')) {
+            const s = document.createElement('div');
+            s.className = 'pie-shadow';
+            el.appendChild(s);
+          }
+        }
+      });
+    };
+    __renderCharts();
+
+    // Re-render the existing Plotly charts (with fresh data) when the global
+    // auto-refresh fires, so clicking "Refresh Now" gives the user a visible
+    // refresh of every chart on the page.
+    window.__oracleMonitorRenderCharts = async function () {
+      const cid = (new URLSearchParams(window.location.search).get('container')) || '';
+      try {
+        const r = await fetch('/api/metrics?container=' + encodeURIComponent(cid), { cache: 'no-store' });
+        if (!r.ok) return;
+        const fresh = await r.json();
+        Object.entries(fresh || {}).forEach(([key, rows]) => {
+          const el = document.getElementById('plot-' + key);
+          if (!el || !Array.isArray(rows)) return;
+          const traces = buildChart(key, rows);
+          const isPie = traces && traces[0] && traces[0].type === 'pie';
+          const layout = Object.assign({}, DARK, isPie ? { showlegend: true, margin: { t: 10, r: 10, b: 10, l: 10 } } : {});
+          try {
+            Plotly.react(el, traces, layout, { displayModeBar: false, responsive: true });
+          } catch (e) { /* ignore */ }
+        });
+      } catch (e) { /* ignore */ }
+    };
+
+    // Preserve the active container across auto-refresh so the whole page doesn't
+    // reset to the default DB every 5 seconds.
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const cid = params.get('container');
+      if (cid) {
+        const meta = document.querySelector('meta[name="x-cid"]');
+        if (meta) meta.setAttribute('content', cid);
+        const currentCid = document.querySelector('main header h1 .meta');
+        if (currentCid) currentCid.textContent = '— ' + cid;
+      }
+    })();
+
+    async function containerAction(action, id) {
+      const url = `/api/containers/${encodeURIComponent(id)}/${action}` + (action === 'start' ? '?background=true' : '');
+      const label = {start: 'Starting', restart: 'Restarting', stop: 'Stopping'}[action] || action;
+      const banner = document.createElement('div');
+      banner.className = 'conn-banner';
+      banner.textContent = label + ' container "' + id + '"...';
+      const main = document.querySelector('main');
+      main.insertBefore(banner, main.firstChild);
+      try {
+        const r = await fetch(url, {method: 'POST'});
+        const j = await r.json().catch(() => ({}));
+        if (j.ok) {
+          banner.textContent = (label) + ' succeeded.';
+          if (action !== 'stop') {
+            // Give the DB a few seconds and reload
+            setTimeout(() => location.reload(), 3000);
+          } else {
+            setTimeout(() => location.reload(), 1000);
+          }
+        } else {
+          banner.textContent = (label) + ' failed: ' + (j.error || r.status);
+        }
+      } catch (e) {
+        banner.textContent = (label) + ' failed: ' + e;
+      }
+    }
+
+    // --- ASH Analytics -----------------------------------------------------
+    (function () {
+      const elChart   = document.getElementById('ash-chart');
+      const elTitle   = document.getElementById('ash-chart-title');
+      const elTable   = document.getElementById('ash-table');
+      const elWindow  = document.getElementById('ash-window');
+      const elScope   = document.getElementById('ash-scope');
+      const elTop     = document.getElementById('ash-top');
+      const subtabs   = document.querySelectorAll('.ash-subtab');
+      if (!elChart) return;
+
+      let currentCat = subtabs[0] ? subtabs[0].dataset.cat : '6a';
+      let currentChart = subtabs[0] ? subtabs[0].dataset.chart : 'bar';
+      let currentTitle = subtabs[0] ? subtabs[0].dataset.title : '';
+
+      subtabs.forEach(b => b.addEventListener('click', () => {
+        subtabs.forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        currentCat = b.dataset.cat;
+        currentChart = b.dataset.chart;
+        currentTitle = b.dataset.title;
+        persistAshState();
+        refresh();
+      }));
+      elWindow.addEventListener('change', () => { persistAshState(); refresh(); });
+      elScope.addEventListener('change',  () => { persistAshState(); refresh(); });
+      elTop.addEventListener('change',    () => { persistAshState(); refresh(); });
+
+      // If the URL carries ASH state (?ash_cat/ash_win/ash_scp), seed the UI
+      // so the first refresh uses the user's previous selection.
+      (function seedFromUrl() {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const cat = sp.get('ash_cat');
+          const win = sp.get('ash_win');
+          const scp = sp.get('ash_scp');
+          if (cat) {
+            const btn = document.querySelector(`.ash-subtab[data-cat="${cat}"]`);
+            if (btn) {
+              subtabs.forEach(x => x.classList.remove('active'));
+              btn.classList.add('active');
+              currentCat   = btn.dataset.cat;
+              currentChart = btn.dataset.chart;
+              currentTitle = btn.dataset.title;
+            }
+          }
+          if (win && document.querySelector(`#ash-window option[value="${win}"]`)) {
+            elWindow.value = win;
+          }
+          if (scp && document.querySelector(`#ash-scope option[value="${scp}"]`)) {
+            elScope.value = scp;
+          }
+        } catch (e) { /* ignore */ }
+      })();
+
+      // Persist current ASH selection to the URL so the next meta-refresh
+      // (every 5s) keeps the user's choice instead of resetting to 6a/1d/Cluster.
+      function persistAshState() {
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set('ash_cat', currentCat);
+          u.searchParams.set('ash_win', elWindow.value);
+          u.searchParams.set('ash_scp', elScope.value);
+          // Also update the meta-refresh URL so the next auto-reload hits the
+          // same parameters server-side.
+          const keep = [];
+          const cid = u.searchParams.get('container');
+          if (cid) keep.push('container=' + encodeURIComponent(cid));
+          keep.push('ash_cat=' + encodeURIComponent(currentCat));
+          keep.push('ash_win=' + encodeURIComponent(elWindow.value));
+          keep.push('ash_scp=' + encodeURIComponent(elScope.value));
+          const m = document.querySelector('meta[http-equiv="refresh"]');
+          if (m) m.setAttribute('content', '5; url=/?' + keep.join('&'));
+          // Update the address bar without triggering a navigation
+          history.replaceState(null, '', u.pathname + '?' + u.searchParams.toString());
+        } catch (e) { /* ignore */ }
+      }
+
+      function buildTraces(rows, chartType) {
+        if (!rows || !rows.length) return [];
+        const pal = currentPalette();
+        const C = pal.colors;
+        if (chartType === 'bar') {
+          return barTraces(
+            rows.map(r => Number(r.value) || 0),
+            rows.map(r => r.label || ''),
+            C[0], true
+          );
+        }
+        if (chartType === 'pie') {
+          return pieTraces(
+            rows.map(r => r.label || '?'),
+            rows.map(r => Number(r.value) || 0),
+            C
+          );
+        }
+        if (chartType === 'line') {
+          // Time series: bucket × label → multiple lines
+          const buckets = Array.from(new Set(rows.map(r => r.bucket))).sort();
+          const labels  = Array.from(new Set(rows.map(r => r.label)));
+          // Build a lookup: bucket → label → value
+          const lookup = {};
+          rows.forEach(r => { (lookup[r.bucket] = lookup[r.bucket] || {})[r.label] = Number(r.value) || 0; });
+          // Keep only the top-N labels (by total)
+          const totals = {};
+          rows.forEach(r => { totals[r.label] = (totals[r.label] || 0) + (Number(r.value) || 0); });
+          const topLabels = labels.sort((a, b) => (totals[b] || 0) - (totals[a] || 0)).slice(0, Number(elTop.value) || 15);
+          return topLabels.map((lbl, i) => ({
+            type: 'scatter',
+            mode: 'lines+markers',
+            name: lbl,
+            x: buckets,
+            y: buckets.map(b => (lookup[b] && lookup[b][lbl]) || 0),
+            line: { color: C[i % C.length], width: 2.5, shape: 'spline' },
+            marker: { size: 6, color: C[i % C.length], line: { color: 'rgba(255,255,255,.55)', width: 1 } },
+            hovertemplate: lbl + '<br>%{x}<br>%{y:,}s<extra></extra>',
+          }));
+        }
+        return [];
+      }
+
+      function buildLayout(chartType) {
+        const pal = currentPalette();
+        const base = JSON.parse(JSON.stringify(pal.layout));
+        base.paper_bgcolor = 'rgba(0,0,0,0)';
+        base.plot_bgcolor  = 'rgba(0,0,0,0)';
+        if (chartType === 'pie') return Object.assign({}, base, {
+          showlegend: true,
+          margin: { t: 6, r: 6, b: 6, l: 6 },
+          shapes: [{ type: 'circle', xref: 'paper', yref: 'paper',
+            x0: 0.06, x1: 0.94, y0: 0.02, y1: 0.92,
+            fillcolor: 'rgba(0,0,0,0.18)', line: { color: 'rgba(0,0,0,0)' }, layer: 'below' }],
+        });
+        if (chartType === 'line') return Object.assign({}, base, { yaxis: { title: 'DB Time (s)' }, xaxis: { title: 'Bucket' } });
+        return Object.assign({}, base, { xaxis: { title: 'DB Time (s)' }, yaxis: { automargin: true }, margin: { t: 18, r: 12, b: 40, l: 200 } });
+      }
+
+      function buildTable(rows) {
+        if (!rows || !rows.length) return '<div class="empty">no rows</div>';
+        // For SQL sub-categories the label is a SQL_ID — render it as a link
+        // to the plan change detail page AND a link to the SQL Tuning tab.
+        // Otherwise just show the label.
+        const isSql = isSqlCat && isSqlCat(currentCat);
+        let html = '<table><thead><tr><th>Label</th><th class="num">DB Time (s)</th></tr></thead><tbody>';
+        rows.forEach(r => {
+          const label = (r.label || '').toString();
+          const cell = isSql
+            ? `<a class="sqlid-link" href="/sql/plan?sql_id=${encodeURIComponent(label)}&container={{ active_container }}&from=${encodeURIComponent(currentCat)}" title="Click for plan change history">${label}</a>` +
+              ` <a class="sqlid-tuning-link" href="/?container={{ active_container }}&sql_id=${encodeURIComponent(label)}#sql-tuning" title="Open SQL Tuning tab for this SQL_ID" style="margin-left:.35rem; padding:.05rem .4rem; background:#f0883e22; border:1px solid #f0883e; color:#f0883e; border-radius:3px; font-size:.7rem; text-decoration:none; font-weight:bold;">🔧 Tune</a>`
+            : label;
+          html += `<tr data-sqlid="${isSql ? label.replace(/"/g, '&quot;') : ''}"><td>${cell}</td><td class="num">${Number(r.value).toLocaleString()}</td></tr>`;
+        });
+        html += '</tbody></table>';
+        return html;
+      }
+
+      async function refresh() {
+        const win   = elWindow.value;
+        const scope = elScope.value;
+        const top   = Math.max(5, Math.min(50, Number(elTop.value) || 15));
+        const url   = `/api/ash/${currentCat}?window=${win}&scope=${scope}&top=${top}&container={{ active_container }}`;
+        const winLabel = elWindow.options[elWindow.selectedIndex].text;
+        const scopeLabel = elScope.options[elScope.selectedIndex].text;
+        elTitle.textContent = `${currentCat}. ${currentTitle} — ${winLabel} — ${scopeLabel}`;
+        try {
+          const r = await fetch(url);
+          const j = await r.json();
+          if (j.error) {
+            Plotly.purge(elChart);
+            elTable.innerHTML = '<div class="empty">' + j.error + '</div>';
+            return;
+          }
+          const rows = j.rows || [];
+          const traces = buildTraces(rows, currentChart);
+          Plotly.react(elChart, traces, buildLayout(currentChart), { displayModeBar: false, responsive: true });
+          // Inject 3D pie shadow if the active chart is a pie
+          if (currentChart === 'pie') {
+            if (!elChart.querySelector('.pie-shadow')) {
+              const s = document.createElement('div');
+              s.className = 'pie-shadow';
+              elChart.appendChild(s);
+            }
+          } else {
+            const existing = elChart.querySelector('.pie-shadow');
+            if (existing) existing.remove();
+          }
+          elTable.innerHTML = buildTable(rows);
+        } catch (e) {
+          elTable.innerHTML = '<div class="empty">' + e + '</div>';
+        }
+      }
+
+      // Initial load
+      refresh();
+      // Re-render when the global auto-refresh fires so the user sees live
+      // numbers without losing the selected sub-tab / window / scope.
+      window.addEventListener('oracle-monitor:refresh', refresh);
+
+      // When the user clicks a SQL_ID in the table (or in the pie/line chart
+      // legend), navigate to the SQL Plan Change detail page. The click is
+      // captured on the table body and on the Plotly SVG so that the same
+      // behavior works regardless of which sub-category is active.
+      const isSqlCat = (cat) => cat === '6c' || cat === '6d';
+      function navigateToPlan(sid) {
+        if (!sid) return;
+        const u = new URL(window.location.href);
+        u.pathname = '/sql/plan';
+        u.search = '?sql_id=' + encodeURIComponent(sid) +
+                   '&container=' + encodeURIComponent(u.searchParams.get('container') || '') +
+                   '&from=' + encodeURIComponent(currentCat);
+        u.hash = '';
+        window.location.href = u.toString();
+      }
+      elTable.addEventListener('click', (e) => {
+        if (!isSqlCat(currentCat)) return;
+        // The "🔧 Tune" anchor is a separate target — let the browser
+        // navigate naturally; only intercept the label link.
+        if (e.target.closest('.sqlid-tuning-link')) return;
+        const td = e.target.closest('td');
+        if (!td) return;
+        const tr = td.closest('tr');
+        if (!tr) return;
+        const sid = (tr.dataset.sqlid || td.textContent || '').trim();
+        if (sid && /^[a-z0-9]{8,20}$/i.test(sid)) navigateToPlan(sid);
+      });
+      elChart.addEventListener('plotly_click', (ev) => {
+        if (!isSqlCat(currentCat)) return;
+        const pt = ev && ev.points && ev.points[0];
+        if (!pt) return;
+        const sid = (pt.label || pt.x || '').toString().trim();
+        if (sid && /^[a-z0-9]{8,20}$/i.test(sid)) navigateToPlan(sid);
+      });
+    })();
+
+    // Make SQL_ID cells visually clickable in 6c / 6d
+    const style = document.createElement('style');
+    style.textContent = `
+      #ash-table td a.sqlid-link { color:#58a6ff; text-decoration:none; }
+      #ash-table td a.sqlid-link:hover { text-decoration:underline; color:#79c0ff; }
+    `;
+    document.head.appendChild(style);
+
+    // --- Global auto-refresh controls ----------------------------------------
+    // Replaces the old <meta http-equiv="refresh" content="5"> which kept
+    // wiping the user's in-memory state. The new approach uses fetch() so
+    // only the data updates; chart selection / ASH tab / form focus are all
+    // preserved.
+    (function () {
+      const elBtn       = document.getElementById('refresh-now');
+      const elToggle    = document.getElementById('auto-refresh-toggle');
+      const elInterval  = document.getElementById('auto-refresh-interval');
+      const elLast      = document.getElementById('last-update');
+      const STORAGE_KEY = 'oracleMonitorAutoRefresh';
+
+      // Restore prior preferences
+      let prefs = { on: true, sec: 5 };
+      try {
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (stored && typeof stored === 'object') prefs = Object.assign(prefs, stored);
+      } catch (e) { /* ignore */ }
+      syncToggleUi();
+      if ([5, 10, 30, 60].indexOf(Number(prefs.sec)) !== -1) {
+        elInterval.value = String(prefs.sec);
+      }
+      function pad(n) { return String(n).padStart(2, '0'); }
+      function tickClock() {
+        const d = new Date();
+        elLast.textContent =
+          pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (d.getHours() >= 12 ? ' PM' : ' AM');
+      }
+      function syncToggleUi() {
+        elToggle.setAttribute('aria-pressed', prefs.on ? 'true' : 'false');
+        elToggle.textContent = '⏱ Auto-refresh: ' + (prefs.on ? 'ON' : 'OFF');
+      }
+      function persist() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ }
+      }
+      function getContainerId() {
+        try { return new URLSearchParams(window.location.search).get('container') || ''; }
+        catch (e) { return ''; }
+      }
+      async function refreshMetrics() {
+        tickClock();
+        const cid = getContainerId();
+        const url = '/api/metrics?container=' + encodeURIComponent(cid);
+        try {
+          const r = await fetch(url, { cache: 'no-store' });
+          if (!r.ok) return;
+          // Re-render every chart on the page with the freshest metrics.
+          if (typeof window.__oracleMonitorRenderCharts === 'function') {
+            await window.__oracleMonitorRenderCharts();
+          }
+          // Re-render the ASH chart so the numbers stay live without losing
+          // the user's sub-tab / window / scope selection.
+          try {
+            const ash = document.getElementById('ash-chart');
+            if (ash && ash.children.length > 0) {
+              window.dispatchEvent(new CustomEvent('oracle-monitor:refresh'));
+            }
+          } catch (e) { /* ignore */ }
+          // Pulse the header dot to signal activity.
+          const dot = document.querySelector('header h1 .pulse');
+          if (dot) {
+            dot.style.transition = 'box-shadow .4s';
+            dot.style.boxShadow  = '0 0 0 4px rgba(88,166,255,.5)';
+            setTimeout(() => { dot.style.boxShadow = ''; }, 400);
+          }
+          // Flash the "Last update" label so the user has a visible signal.
+          flashStatus();
+        } catch (e) { /* ignore network errors */ }
+      }
+
+      elBtn.addEventListener('click', async () => {
+        const original = elBtn.textContent;
+        elBtn.disabled = true;
+        elBtn.textContent = '🔄 Refreshing…';
+        tickClock();
+        try {
+          await refreshMetrics();
+        } finally {
+          elBtn.disabled = false;
+          elBtn.textContent = original;
+        }
+      });
+
+      elToggle.addEventListener('click', () => {
+        prefs.on = !prefs.on;
+        syncToggleUi();
+        persist();
+        restartTimer();
+        flashStatus();
+      });
+      // Listen to BOTH 'change' (fires when picking a different option) and
+      // 'input' (also covers keyboard arrows on some browsers) and run an
+      // immediate refresh so the user gets visible feedback that the new
+      // interval is active.
+      function onIntervalChange() {
+        const v = Math.max(5, Number(elInterval.value) || 5);
+        prefs.sec = v;
+        // Picking an interval implicitly turns auto-refresh back on — the
+        // user clearly wants it to refresh at the new rate.
+        if (!prefs.on) { prefs.on = true; syncToggleUi(); }
+        persist();
+        restartTimer();
+        flashStatus();
+        // Kick off a refresh right away so the next tick lands at the new
+        // cadence rather than waiting up to `oldSec` more seconds.
+        try { refreshMetrics(); } catch (_) { /* ignore */ }
+      }
+      elInterval.addEventListener('change', onIntervalChange);
+      elInterval.addEventListener('input',  onIntervalChange);
+
+      let timer = null;
+      function restartTimer() {
+        if (timer) { clearInterval(timer); timer = null; }
+        if (prefs.on) {
+          timer = setInterval(refreshMetrics, prefs.sec * 1000);
+        }
+      }
+      // Briefly highlight the "Last update" text so the user can see that
+      // a refresh actually fired.
+      function flashStatus() {
+        if (!elLast) return;
+        elLast.style.transition = 'color .15s';
+        elLast.style.color = 'var(--accent)';
+        setTimeout(() => { elLast.style.color = ''; }, 600);
+      }
+      tickClock();
+      restartTimer();
+
+      window.oracleMonitorRefresh = refreshMetrics;
+    })();
+
+    // ---------------------------------------------------------------------
+    // SQL Tuning tab — Kerry Osborne scripts + AI advisor
+    // ---------------------------------------------------------------------
+    (function () {
+      const sqlIdInput  = document.getElementById('tuning-sqlid');
+      const ctrSelect   = document.getElementById('tuning-container');
+      const runAllBtn   = document.getElementById('tuning-runall');
+      const aiBtn       = document.getElementById('tuning-ai');
+      const statusEl    = document.getElementById('tuning-status');
+      const aiPanel     = document.getElementById('tuning-ai-panel');
+      const aiStatus    = document.getElementById('tuning-ai-status');
+      const aiOutput    = document.getElementById('tuning-ai-output');
+      const categoriesEl= document.getElementById('tuning-categories');
+
+      // Populate container dropdown with the same list as the sidebar.
+      if (ctrSelect) {
+        const seen = new Set();
+        document.querySelectorAll('aside .container-link').forEach((a) => {
+          const cid = a.dataset.cid;
+          if (!cid || seen.has(cid)) return;
+          seen.add(cid);
+          const opt = document.createElement('option');
+          opt.value = cid;
+          opt.textContent = cid;
+          ctrSelect.appendChild(opt);
+        });
+      }
+      // Default the container to the active one from the URL or sidebar.
+      const url = new URL(window.location.href);
+      const urlContainer = url.searchParams.get('container');
+      if (urlContainer && ctrSelect) ctrSelect.value = urlContainer;
+      const activeLink = document.querySelector('aside .container-link.active');
+      if (!urlContainer && activeLink && ctrSelect) ctrSelect.value = activeLink.dataset.cid;
+
+      // Cache the catalog on the client so we don't re-fetch on every click.
+      let CATALOG = [];
+      let GROUPED = {};
+
+      function escapeHtml(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function renderCatalog(grouped) {
+        categoriesEl.innerHTML = '';
+        const order = Object.keys(grouped);
+        for (const cat of order) {
+          const scripts = grouped[cat];
+          const wrap = document.createElement('div');
+          wrap.className = 'tuning-cat';
+          wrap.style.border = '1px solid #21262d';
+          wrap.style.borderRadius = '6px';
+          wrap.style.padding = '.5rem .7rem';
+          wrap.style.background = '#0d1117';
+
+          const head = document.createElement('div');
+          head.style.display = 'flex';
+          head.style.justifyContent = 'space-between';
+          head.style.alignItems = 'center';
+          head.style.cursor = 'pointer';
+          head.innerHTML = `<strong style="color:#58a6ff; font-size:.9rem;">${escapeHtml(cat)}</strong>
+                            <span style="font-size:.75rem; color:#8b949e;">${scripts.length} scripts · click to expand</span>`;
+          head.addEventListener('click', () => {
+            body.style.display = body.style.display === 'none' ? 'block' : 'none';
+          });
+          wrap.appendChild(head);
+
+          const body = document.createElement('div');
+          body.style.display = 'none';
+          body.style.marginTop = '.5rem';
+
+          for (const s of scripts) {
+            const row = document.createElement('div');
+            row.className = 'tuning-row';
+            row.dataset.name = s.name;
+            row.style.padding = '.35rem 0';
+            row.style.borderTop = '1px solid #21262d';
+            const inputsHtml = (s.inputs || []).map((i) => {
+              const val = i.default || '';
+              return `<input data-input="${escapeHtml(i.name)}" data-kind="${escapeHtml(i.kind)}"
+                              value="${escapeHtml(val)}" placeholder="${escapeHtml(i.label)}"
+                              style="width:7rem; margin-left:.4rem; padding:.2rem .4rem; background:#161b22; color:#e6edf3; border:1px solid #30363d; border-radius:4px; font-size:.78rem;">`;
+            }).join('');
+            row.innerHTML = `
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:.3rem;">
+                <button class="tuning-run" data-name="${escapeHtml(s.name)}"
+                        style="background:#1f6feb22; border:1px solid #1f6feb; color:#58a6ff; padding:.2rem .6rem; border-radius:4px; cursor:pointer; font-size:.78rem;">▶ Run</button>
+                <strong style="color:#e6edf3; font-size:.85rem;">${escapeHtml(s.name)}</strong>
+                <span style="color:#8b949e; font-size:.78rem;">${escapeHtml(s.title || '')}</span>
+                ${inputsHtml}
+                ${s.needs_plsql ? '<span style="background:#f0883e22; color:#f0883e; padding:.05rem .35rem; border-radius:3px; font-size:.7rem;">PL/SQL</span>' : ''}
+              </div>
+              <div class="tuning-desc" style="font-size:.75rem; color:#8b949e; margin:.15rem 0 0 0;">${escapeHtml(s.description || '')}</div>
+              <div class="tuning-result" data-for="${escapeHtml(s.name)}" style="display:none; margin-top:.3rem; max-height:280px; overflow:auto;"></div>
+            `;
+            body.appendChild(row);
+          }
+          wrap.appendChild(body);
+          categoriesEl.appendChild(wrap);
+        }
+
+        // Wire up per-script Run buttons
+        categoriesEl.querySelectorAll('.tuning-run').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const name = btn.dataset.name;
+            const row  = btn.closest('.tuning-row');
+            const result = row.querySelector('.tuning-result');
+            const inputEls = row.querySelectorAll('input[data-input]');
+            const inputs = [];
+            // Always include sql_id from the top-level input if this row has a sql_id field
+            let hasSqlId = false;
+            inputEls.forEach((inp) => {
+              if (inp.dataset.input === 'sql_id') hasSqlId = true;
+              if (inp.value) inputs.push(`${encodeURIComponent(inp.dataset.input)}=${encodeURIComponent(inp.value)}`);
+            });
+            if (hasSqlId && sqlIdInput.value && !inputs.find((kv) => kv.startsWith('sql_id%3D'))) {
+              inputs.push(`sql_id=${encodeURIComponent(sqlIdInput.value)}`);
+            }
+            runOne(name, inputs, result, btn);
+          });
+        });
+      }
+
+      async function runOne(name, inputs, resultEl, btn) {
+        if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+        statusEl.textContent = `running ${name}…`;
+        const params = new URLSearchParams();
+        if (ctrSelect.value) params.set('container', ctrSelect.value);
+        for (const kv of inputs) {
+          const [k, v] = kv.split('=');
+          params.append('input', decodeURIComponent(k) + '=' + decodeURIComponent(v));
+        }
+        try {
+          const r = await fetch('/api/tuning/run/' + encodeURIComponent(name) + '?' + params);
+          const data = await r.json();
+          renderResult(name, data, resultEl);
+          statusEl.textContent = `done: ${name}`;
+        } catch (e) {
+          resultEl.style.display = 'block';
+          resultEl.innerHTML = `<div style="color:#f85149;">Fetch error: ${escapeHtml(e)}</div>`;
+          statusEl.textContent = `error: ${e}`;
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '▶ Run'; }
+        }
+      }
+
+      function renderResult(name, data, el) {
+        el.style.display = 'block';
+        let html = '';
+        if (data.error) {
+          html += `<div style="color:#f85149;">Error: ${escapeHtml(data.error)}</div>`;
+        }
+        if (data.executed != null) {
+          html += `<div style="font-size:.72rem; color:#8b949e;">${escapeHtml(data.name)} · executed ${data.executed} stmt(s)</div>`;
+        }
+        if (data.errors && data.errors.length) {
+          html += `<div style="color:#f85149; font-size:.78rem; margin-top:.3rem;"><strong>Errors:</strong><ul style="margin:.2rem 0 0 1.2rem; padding:0;">${
+            data.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')
+          }</ul></div>`;
+        }
+        if (data.columns && data.columns.length && data.rows && data.rows.length) {
+          const cols = data.columns;
+          // For dbms_xplan-style output, render as clean readable text with
+          // light styling (preserves the dbms_xplan formatting + section
+          // headers, but no HTML table parsing of the plan rows).
+          const isPlanOutput = cols.length === 1 && /plan_table_output/i.test(cols[0])
+                                && /dplan|plan_awr/i.test(name);
+          if (isPlanOutput) {
+            html += renderDbmsXplan(data.rows.map(r => String(r[0] || '')));
+          } else {
+            html += '<table style="width:100%; border-collapse:collapse; font-size:.78rem; margin-top:.3rem;">';
+            html += '<thead><tr>' + cols.map((c) => `<th style="text-align:left; padding:.2rem .4rem; border-bottom:1px solid #30363d; color:#58a6ff;">${escapeHtml(c)}</th>`).join('') + '</tr></thead>';
+            html += '<tbody>';
+            for (const row of data.rows.slice(0, 200)) {
+              html += '<tr>' + row.map((v) => `<td style="padding:.15rem .4rem; border-bottom:1px solid #21262d; vertical-align:top; white-space:pre-wrap;">${escapeHtml(v)}</td>`).join('') + '</tr>';
+            }
+            html += '</tbody></table>';
+            if (data.rows.length > 200) {
+              html += `<div style="font-size:.72rem; color:#8b949e; margin-top:.3rem;">… ${data.rows.length - 200} more rows hidden</div>`;
+            }
+          }
+        } else if (!data.error) {
+          html += `<div style="color:#8b949e; font-size:.8rem; margin-top:.3rem;">(no rows)</div>`;
+        }
+        if (data.dbms_output && data.dbms_output.length) {
+          html += `<div style="margin-top:.3rem; font-size:.78rem; color:#e6edf3; background:#0d1117; padding:.4rem .6rem; border-radius:4px; max-height:200px; overflow:auto;"><strong>dbms_output:</strong><br>${data.dbms_output.map(escapeHtml).join('<br>')}</div>`;
+        }
+        el.innerHTML = html;
+      }
+
+      // -------- dbms_xplan text → clean readable view --------
+      // Walks the text line-by-line, recognises the section headers
+      // ("Plan hash value", "Predicate Information", "Hint Report",
+      // "Outline data", "Note", "Column Projection Info") and adds a
+      // small label + soft separator.  The plan table itself stays as
+      // monospace text (it's already laid out by Oracle) but gets a
+      // tidy container with a max-height scroller.
+      const XPLAN_SECTIONS = [
+        { re: /^\s*sql_id\s/i,                  label: 'SQL_ID' },
+        { re: /^plan hash value\s*:/i,          label: '📌 Plan hash value' },
+        { re: /^query block name\s*:/i,         label: '📌 Query block' },
+        { re: /^predicate information/i,        label: '🔍 Predicate Information' },
+        { re: /^hint report/i,                  label: '💡 Hint Report' },
+        { re: /^outline data/i,                 label: '📐 Outline data' },
+        { re: /^column projection info/i,       label: '📐 Column Projection Info' },
+        { re: /^note\b/i,                       label: '📝 Note' },
+      ];
+      const XPLAN_RULE_RE = /^\s*--+\s*\+?\s*-+/;
+      const XPLAN_PIPE_RE = /^\s*\|/;
+
+      function renderDbmsXplan(lines) {
+        if (!Array.isArray(lines)) lines = [String(lines)];
+        lines = lines.map(l => String(l == null ? '' : l));
+
+        // Group lines into "blocks".  A block is one of:
+        //   { type: 'sql' }    - the SQL text after "SQL_ID  ...."
+        //   { type: 'meta' }   - "Plan hash value: NNN" / "Query block: ..."
+        //   { type: 'plan' }   - the |Id|... plan table + the lines around it
+        //   { type: 'section' }- predicate/hint/outline/note/column-projection
+        //   { type: 'rule' }   - the ---+--- separator line
+        //   { type: 'text' }   - anything else
+        const blocks = [];
+        let sqlBuf = [];
+        let planBuf = [];
+        let inSql = false;
+        let inPlan = false;
+
+        for (let i = 0; i < lines.length; i++) {
+          const raw = lines[i];
+          const line = raw.replace(/\s+$/, '');
+          if (!line) {
+            if (inSql) sqlBuf.push('');
+            else if (inPlan) planBuf.push('');
+            continue;
+          }
+
+          // Section headers (predicate / hint / outline / note)
+          let matchedSection = null;
+          for (const s of XPLAN_SECTIONS) {
+            if (s.re.test(line)) { matchedSection = s; break; }
+          }
+          if (matchedSection) {
+            if (inSql && sqlBuf.length) { blocks.push({ type: 'sql', lines: sqlBuf }); sqlBuf = []; inSql = false; }
+            if (inPlan && planBuf.length) { blocks.push({ type: 'plan', lines: planBuf }); planBuf = []; inPlan = false; }
+            // For "SQL_ID" header, capture the SQL text that follows
+            if (/^sql_id/i.test(matchedSection.label)) {
+              blocks.push({ type: 'meta', label: '📄 SQL_ID', lines: [line] });
+              inSql = true;
+              continue;
+            }
+            blocks.push({ type: 'section', label: matchedSection.label, lines: [] });
+            continue;
+          }
+
+          if (inSql) { sqlBuf.push(line); continue; }
+
+          // Plan table: line starting with '|' or a rule line
+          if (XPLAN_PIPE_RE.test(line) || XPLAN_RULE_RE.test(line)) {
+            if (!inPlan) inPlan = true;
+            planBuf.push(line);
+            continue;
+          }
+          if (inPlan) {
+            // End of plan table: emit it
+            if (planBuf.length) blocks.push({ type: 'plan', lines: planBuf });
+            planBuf = [];
+            inPlan = false;
+          }
+
+          // Meta line: "Plan hash value: NNN" / "Query block name: ..." / etc.
+          if (/^[A-Za-z][A-Za-z _]*:/.test(line)) {
+            blocks.push({ type: 'meta', label: line, lines: [] });
+            continue;
+          }
+
+          // Free text
+          blocks.push({ type: 'text', lines: [line] });
+        }
+        if (inSql && sqlBuf.length) blocks.push({ type: 'sql', lines: sqlBuf });
+        if (inPlan && planBuf.length) blocks.push({ type: 'plan', lines: planBuf });
+
+        // Render
+        let out = '<div class="xplan-wrap" data-modal-blocks="' + blocks.length + '">';
+        for (const b of blocks) {
+          if (b.type === 'sql') {
+            out += '<div class="xplan-block">' +
+                     '<button class="xplan-max" type="button" aria-label="Maximize section" title="Maximize">⛶</button>' +
+                     '<button class="xplan-full" type="button" aria-label="Open full page" title="Open full page">⛶⛶</button>' +
+                     '<div class="xplan-block-head">📄 SQL</div>' +
+                     '<pre class="xplan-pre">' + escapeHtml(b.lines.join('\n')) + '</pre>' +
+                   '</div>';
+          } else if (b.type === 'plan') {
+            const steps = b.lines.filter(l => XPLAN_PIPE_RE.test(l) && /^\|\s*\*?\s*\d+\s*\|/.test(l)).length;
+            out += '<div class="xplan-block">' +
+                     '<button class="xplan-max" type="button" aria-label="Maximize section" title="Maximize">⛶</button>' +
+                     '<button class="xplan-full" type="button" aria-label="Open full page" title="Open full page">⛶⛶</button>' +
+                     '<div class="xplan-block-head">🌳 Plan table' + (steps ? ' (' + steps + ' steps)' : '') + '</div>' +
+                     '<pre class="xplan-pre">' + escapeHtml(b.lines.join('\n')) + '</pre>' +
+                   '</div>';
+          } else if (b.type === 'section') {
+            // Lines for this section are accumulated in *subsequent* blocks of type 'text' up
+            // until the next meta/section.  For simplicity, scan b.lines + a single trailing text block.
+            const all = b.lines.slice();
+            out += '<div class="xplan-block">' +
+                     '<button class="xplan-max" type="button" aria-label="Maximize section" title="Maximize">⛶</button>' +
+                     '<button class="xplan-full" type="button" aria-label="Open full page" title="Open full page">⛶⛶</button>' +
+                     '<div class="xplan-block-head">' + escapeHtml(b.label) + '</div>' +
+                     '<pre class="xplan-pre xplan-section">' + escapeHtml(all.join('\n')) + '</pre>' +
+                   '</div>';
+          } else if (b.type === 'meta') {
+            out += '<div class="xplan-meta">' + escapeHtml(b.label) + '</div>';
+          } else if (b.type === 'text') {
+            out += '<div class="xplan-text">' + escapeHtml(b.lines.join('\n')) + '</div>';
+          }
+        }
+        // Footer hint
+        out += '<div class="xplan-hint">Tip: click <b>⛶</b> to focus a section, or <b>⛶⛶</b> to open the whole plan in a full-page overlay. ' +
+               'Press <kbd>Esc</kbd> to close.</div>';
+        out += '</div>';
+        return out;
+      }
+
+
+      // "Run All Reports" — runs every script that takes a sql_id.
+      runAllBtn.addEventListener('click', async () => {
+        if (!sqlIdInput.value) {
+          statusEl.textContent = 'enter a SQL_ID first';
+          return;
+        }
+        runAllBtn.disabled = true;
+        statusEl.textContent = 'running all reports…';
+        // Build list of all sql_id-taking scripts
+        const targets = [];
+        Object.values(GROUPED).forEach((arr) => arr.forEach((s) => {
+          if ((s.inputs || []).some((i) => i.name === 'sql_id')) targets.push(s);
+        }));
+        let i = 0;
+        for (const s of targets) {
+          i++;
+          const row = categoriesEl.querySelector(`.tuning-row[data-name="${s.name}"]`);
+          if (!row) continue;
+          // Expand the panel
+          const body = row.parentElement;
+          if (body && body.style.display === 'none') body.style.display = 'block';
+          const result = row.querySelector('.tuning-result');
+          const btn = row.querySelector('.tuning-run');
+          // Build params with sql_id from top input
+          const params = new URLSearchParams();
+          if (ctrSelect.value) params.set('container', ctrSelect.value);
+          for (const spec of s.inputs || []) {
+            const v = spec.name === 'sql_id' ? sqlIdInput.value : (spec.default || '');
+            if (v !== '' && v != null) params.append('input', spec.name + '=' + encodeURIComponent(v));
+          }
+          statusEl.textContent = `(${i}/${targets.length}) ${s.name}…`;
+          try {
+            const r = await fetch('/api/tuning/run/' + encodeURIComponent(s.name) + '?' + params);
+            const data = await r.json();
+            renderResult(s.name, data, result);
+          } catch (e) {
+            result.style.display = 'block';
+            result.innerHTML = `<div style="color:#f85149;">Fetch error: ${escapeHtml(e)}</div>`;
+          }
+        }
+        statusEl.textContent = `all ${targets.length} reports done`;
+        runAllBtn.disabled = false;
+      });
+
+      // AI Tuning Advisor
+      aiBtn.addEventListener('click', async () => {
+        if (!sqlIdInput.value) {
+          statusEl.textContent = 'enter a SQL_ID first';
+          return;
+        }
+        aiBtn.disabled = true;
+        aiPanel.style.display = 'block';
+        aiStatus.textContent = 'collecting reports + calling Ollama…';
+        aiOutput.textContent = '';
+        const body = JSON.stringify({
+          sql_id: sqlIdInput.value,
+          container: ctrSelect.value,
+        });
+        try {
+          const r = await fetch('/api/tuning/ai_analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+          const data = await r.json();
+          aiOutput.textContent = data.analysis || '(no analysis returned)';
+          aiStatus.textContent = `model: ${data.model || 'llama3'} · sql_id: ${data.sql_id}`;
+        } catch (e) {
+          aiOutput.textContent = 'Fetch error: ' + e;
+          aiStatus.textContent = 'error';
+        } finally {
+          aiBtn.disabled = false;
+        }
+      });
+
+      // Load the catalog
+      fetch('/api/tuning/scripts').then((r) => r.json()).then((data) => {
+        CATALOG = data.scripts || [];
+        GROUPED = data.grouped || {};
+        renderCatalog(GROUPED);
+      }).catch((e) => {
+        categoriesEl.innerHTML = `<div style="color:#f85149;">Failed to load catalog: ${escapeHtml(e)}</div>`;
+      });
+
+      // If the URL has a sql_id=, populate the input.
+      const urlSql = url.searchParams.get('sql_id');
+      if (urlSql) sqlIdInput.value = urlSql;
+      // If a tuning_cat is in URL, open that category
+      const tuningCat = url.searchParams.get('tuning_cat');
+      if (tuningCat) {
+        setTimeout(() => {
+          const cat = Array.from(categoriesEl.querySelectorAll('.tuning-cat')).find((c) => {
+            return c.querySelector('strong') && c.querySelector('strong').textContent === tuningCat;
+          });
+          if (cat) {
+            cat.querySelector('div[style*="cursor:pointer"]').click();
+            cat.scrollIntoView({ block: 'start' });
+          }
+        }, 500);
+      }
+
+      // When the user is on the 6c/6d ASH sub-tab and the URL points to the
+      // SQL Tuning tab, mirror the selected SQL_ID into the tuning input so
+      // a single click on a SQL_ID in the ASH chart can pivot into a
+      // tuning report.
+      const fromTuning = url.searchParams.get('from_tuning');
+      if (fromTuning === '1' && urlSql) {
+        // Persist into the URL so a hard reload keeps it.
+        const newUrl = new URL(window.location.href);
+        newUrl.searchParams.set('sql_id', urlSql);
+        newUrl.searchParams.delete('from_tuning');
+        history.replaceState(null, '', newUrl.toString());
+        // Scroll the SQL_ID input into view
+        setTimeout(() => {
+          if (sqlIdInput) {
+            sqlIdInput.scrollIntoView({ block: 'center' });
+            sqlIdInput.focus();
+          }
+        }, 200);
+      }
+    })();
+
+    // ---------------------------------------------------------------------
+    // Server Health tab — quick health checks for storage, logs, params…
+    // ---------------------------------------------------------------------
+    (function () {
+      const ctrSelect   = document.getElementById('sh-container');
+      const statusEl    = document.getElementById('sh-status');
+      const categoriesEl= document.getElementById('sh-categories');
+      const runAllBtn   = document.getElementById('sh-run-all');
+      const expandAllBtn= document.getElementById('sh-expand-all');
+      const collapseAllBtn=document.getElementById('sh-collapse-all');
+      if (!categoriesEl) return;
+
+      // Cache the catalog on the client so we don't re-fetch on every click.
+      let CATALOG = [];
+      let GROUPED = {};
+
+      // Populate container dropdown.
+      if (ctrSelect) {
+        const seen = new Set();
+        document.querySelectorAll('aside .container-link').forEach((a) => {
+          const cid = a.dataset.cid;
+          if (!cid || seen.has(cid)) return;
+          seen.add(cid);
+          const opt = document.createElement('option');
+          opt.value = cid;
+          opt.textContent = cid;
+          ctrSelect.appendChild(opt);
+        });
+      }
+      const url = new URL(window.location.href);
+      const urlContainer = url.searchParams.get('container');
+      if (urlContainer && ctrSelect) ctrSelect.value = urlContainer;
+      const activeLink = document.querySelector('aside .container-link.active');
+      if (!urlContainer && activeLink && ctrSelect) ctrSelect.value = activeLink.dataset.cid;
+
+      function escapeHtml(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function renderCatalog(grouped) {
+        categoriesEl.innerHTML = '';
+        const order = Object.keys(grouped);
+        for (const cat of order) {
+          const scripts = grouped[cat];
+          const wrap = document.createElement('div');
+          wrap.className = 'tuning-cat';
+          wrap.style.border = '1px solid #21262d';
+          wrap.style.borderRadius = '6px';
+          wrap.style.padding = '.5rem .7rem';
+          wrap.style.background = '#0d1117';
+
+          const head = document.createElement('div');
+          head.style.display = 'flex';
+          head.style.justifyContent = 'space-between';
+          head.style.alignItems = 'center';
+          head.style.cursor = 'pointer';
+          head.innerHTML = `<strong style="color:#3fb950; font-size:.9rem;">${escapeHtml(cat)}</strong>
+                            <span style="font-size:.75rem; color:#8b949e;">${scripts.length} scripts · click to expand</span>`;
+          head.addEventListener('click', () => {
+            body.style.display = body.style.display === 'none' ? 'block' : 'none';
+          });
+          wrap.appendChild(head);
+
+          const body = document.createElement('div');
+          body.style.display = 'none';
+          body.style.marginTop = '.5rem';
+
+          for (const s of scripts) {
+            const row = document.createElement('div');
+            row.className = 'tuning-row';
+            row.dataset.name = s.name;
+            row.style.padding = '.35rem 0';
+            row.style.borderTop = '1px solid #21262d';
+            const inputsHtml = (s.inputs || []).map((i) => {
+              const val = i.default || '';
+              return `<input data-input="${escapeHtml(i.name)}" data-kind="${escapeHtml(i.kind)}"
+                              value="${escapeHtml(val)}" placeholder="${escapeHtml(i.label)}"
+                              style="width:9rem; margin-left:.4rem; padding:.2rem .4rem; background:#161b22; color:#e6edf3; border:1px solid #30363d; border-radius:4px; font-size:.78rem;">`;
+            }).join('');
+            row.innerHTML = `
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:.3rem;">
+                <button class="sh-run" data-name="${escapeHtml(s.name)}"
+                        style="background:#1f6feb22; border:1px solid #1f6feb; color:#58a6ff; padding:.2rem .6rem; border-radius:4px; cursor:pointer; font-size:.78rem;">▶ Run</button>
+                <strong style="color:#e6edf3; font-size:.85rem;">${escapeHtml(s.name)}</strong>
+                <span style="color:#8b949e; font-size:.78rem;">${escapeHtml(s.title || '')}</span>
+                ${inputsHtml}
+                ${s.needs_plsql ? '<span style="background:#f0883e22; color:#f0883e; padding:.05rem .35rem; border-radius:3px; font-size:.7rem;">PL/SQL</span>' : ''}
+              </div>
+              <div class="tuning-desc" style="font-size:.75rem; color:#8b949e; margin:.15rem 0 0 0;">${escapeHtml(s.description || '')}</div>
+              <div class="tuning-result" data-for="${escapeHtml(s.name)}" style="display:none; margin-top:.3rem; max-height:400px; overflow:auto;"></div>
+            `;
+            body.appendChild(row);
+          }
+          wrap.appendChild(body);
+          categoriesEl.appendChild(wrap);
+        }
+
+        // Wire up per-script Run buttons
+        categoriesEl.querySelectorAll('.sh-run').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const name = btn.dataset.name;
+            const row  = btn.closest('.tuning-row');
+            const result = row.querySelector('.tuning-result');
+            const inputEls = row.querySelectorAll('input[data-input]');
+            const inputs = [];
+            inputEls.forEach((inp) => {
+              if (inp.value) inputs.push(`${encodeURIComponent(inp.dataset.input)}=${encodeURIComponent(inp.value)}`);
+            });
+            runOne(name, inputs, result, btn);
+          });
+        });
+      }
+
+      async function runOne(name, inputs, resultEl, btn) {
+        if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+        statusEl.textContent = `running ${name}…`;
+        const params = new URLSearchParams();
+        if (ctrSelect.value) params.set('container', ctrSelect.value);
+        for (const kv of inputs) {
+          const [k, v] = kv.split('=');
+          params.append('input', decodeURIComponent(k) + '=' + decodeURIComponent(v));
+        }
+        try {
+          const r = await fetch('/api/server_health/run/' + encodeURIComponent(name) + '?' + params);
+          const data = await r.json();
+          renderResult(name, data, resultEl);
+          statusEl.textContent = `done: ${name}`;
+        } catch (e) {
+          resultEl.style.display = 'block';
+          resultEl.innerHTML = `<div style="color:#f85149;">Fetch error: ${escapeHtml(e)}</div>`;
+          statusEl.textContent = `error: ${e}`;
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '▶ Run'; }
+        }
+      }
+
+      function renderResult(name, data, el) {
+        el.style.display = 'block';
+        let html = '';
+        if (data.error) {
+          html += `<div style="color:#f85149;">Error: ${escapeHtml(data.error)}</div>`;
+        }
+        if (data.executed != null) {
+          html += `<div style="font-size:.72rem; color:#8b949e;">${escapeHtml(data.name)} · executed ${data.executed} stmt(s)</div>`;
+        }
+        if (data.errors && data.errors.length) {
+          html += `<div style="color:#f85149; font-size:.78rem; margin-top:.3rem;"><strong>Errors:</strong><ul style="margin:.2rem 0 0 1.2rem; padding:0;">${
+            data.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')
+          }</ul></div>`;
+        }
+        if (data.columns && data.columns.length && data.rows && data.rows.length) {
+          const cols = data.columns;
+          html += '<table style="width:100%; border-collapse:collapse; font-size:.78rem; margin-top:.3rem;">';
+          html += '<thead><tr>' + cols.map((c) => `<th style="text-align:left; padding:.2rem .4rem; border-bottom:1px solid #30363d; color:#58a6ff;">${escapeHtml(c)}</th>`).join('') + '</tr></thead>';
+          html += '<tbody>';
+          for (const row of data.rows.slice(0, 500)) {
+            html += '<tr>' + row.map((v) => `<td style="padding:.15rem .4rem; border-bottom:1px solid #21262d; vertical-align:top; white-space:pre-wrap;">${escapeHtml(v)}</td>`).join('') + '</tr>';
+          }
+          html += '</tbody></table>';
+          if (data.rows.length > 500) {
+            html += `<div style="font-size:.72rem; color:#8b949e; margin-top:.3rem;">… ${data.rows.length - 500} more rows hidden</div>`;
+          }
+        } else if (!data.error) {
+          html += `<div style="color:#8b949e; font-size:.8rem; margin-top:.3rem;">(no rows)</div>`;
+        }
+        if (data.dbms_output && data.dbms_output.length) {
+          html += `<div style="margin-top:.3rem; font-size:.78rem; color:#e6edf3; background:#0d1117; padding:.4rem .6rem; border-radius:4px; max-height:300px; overflow:auto;"><strong>dbms_output:</strong><br>${data.dbms_output.map(escapeHtml).join('<br>')}</div>`;
+        }
+        el.innerHTML = html;
+      }
+
+      // Expand all / collapse all
+      if (expandAllBtn) {
+        expandAllBtn.addEventListener('click', () => {
+          categoriesEl.querySelectorAll('.tuning-cat > div:nth-child(2)').forEach((b) => {
+            b.style.display = 'block';
+          });
+        });
+      }
+      if (collapseAllBtn) {
+        collapseAllBtn.addEventListener('click', () => {
+          categoriesEl.querySelectorAll('.tuning-cat > div:nth-child(2)').forEach((b) => {
+            b.style.display = 'none';
+          });
+        });
+      }
+
+      // Run All Reports — execute every script in the catalog, in order.
+      // Scripts that take inputs (event_histogram / osstat_awr / shrinking)
+      // are skipped unless the user has already typed values for them.
+      if (runAllBtn) {
+        runAllBtn.addEventListener('click', async () => {
+          runAllBtn.disabled = true;
+          const oldText = runAllBtn.textContent;
+          const targets = (CATALOG || []).filter((s) => {
+            // Skip scripts that need user-provided inputs
+            const missing = (s.inputs || []).filter((i) => {
+              // required + no default + no entered value → skip
+              if (!i.required) return false;
+              const defaultVal = (i.default || '').trim();
+              if (defaultVal) return false;
+              const row = categoriesEl.querySelector(`.tuning-row[data-name="${s.name}"]`);
+              if (!row) return true;
+              const inp = row.querySelector(`input[data-input="${i.name}"]`);
+              return !(inp && inp.value && inp.value.trim());
+            });
+            return missing.length === 0;
+          });
+          const skipped = (CATALOG || []).length - targets.length;
+          statusEl.textContent = `running ${targets.length} reports…`;
+          let i = 0;
+          for (const s of targets) {
+            i++;
+            const row = categoriesEl.querySelector(`.tuning-row[data-name="${s.name}"]`);
+            if (!row) continue;
+            // Make sure the category is expanded so the result is visible
+            const body = row.parentElement;
+            if (body && body.style.display === 'none') body.style.display = 'block';
+            const result = row.querySelector('.tuning-result');
+            const btn = row.querySelector('.sh-run');
+            const params = new URLSearchParams();
+            if (ctrSelect.value) params.set('container', ctrSelect.value);
+            for (const spec of s.inputs || []) {
+              const inp = row.querySelector(`input[data-input="${spec.name}"]`);
+              const v = inp && inp.value ? inp.value : (spec.default || '');
+              if (v !== '' && v != null) params.append('input', spec.name + '=' + encodeURIComponent(v));
+            }
+            runAllBtn.textContent = `⏳ ${i}/${targets.length} ${s.name}`;
+            statusEl.textContent = `(${i}/${targets.length}) ${s.name}…`;
+            try {
+              const r = await fetch('/api/server_health/run/' + encodeURIComponent(s.name) + '?' + params);
+              const data = await r.json();
+              renderResult(s.name, data, result);
+            } catch (e) {
+              result.style.display = 'block';
+              result.innerHTML = `<div style="color:#f85149;">Fetch error: ${escapeHtml(e)}</div>`;
+            }
+          }
+          runAllBtn.disabled = false;
+          runAllBtn.textContent = oldText;
+          const done = `${targets.length} report(s) done${skipped ? ` · ${skipped} skipped (need inputs)` : ''}`;
+          statusEl.textContent = done;
+        });
+      }
+
+      // Load the catalog
+      fetch('/api/server_health/scripts').then((r) => r.json()).then((data) => {
+        CATALOG = data.scripts || [];
+        GROUPED = data.grouped || {};
+        renderCatalog(GROUPED);
+      }).catch((e) => {
+        categoriesEl.innerHTML = `<div style="color:#f85149;">Failed to load catalog: ${escapeHtml(e)}</div>`;
+      });
+    })();
+
+    // ---- 3D redesign bootstrap: theme persistence + maximize cards ----
+    (function themeAndMax() {
+      const html = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+
+      // Initialise theme from localStorage (default dark)
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem('om.theme'); } catch (_) {}
+      if (savedTheme !== 'light' && savedTheme !== 'dark') savedTheme = 'dark';
+      applyTheme(savedTheme);
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = (html.getAttribute('data-theme') === 'light') ? 'dark' : 'light';
+          applyTheme(next);
+          try { localStorage.setItem('om.theme', next); } catch (_) {}
+        });
+      }
+
+      function applyTheme(t) {
+        html.setAttribute('data-theme', t);
+        if (themeBtn) {
+          themeBtn.textContent = t === 'light' ? '☀️' : '🌙';
+          themeBtn.title = t === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+        }
+      }
+
+      // Maximize/expand cards
+      let currentMax = null;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.max-btn');
+        if (btn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const card = btn.closest('.card');
+          if (!card) return;
+          if (currentMax === card) {
+            restoreMax();
+          } else {
+            if (currentMax) restoreMax();
+            currentMax = card;
+            card.classList.add('maximized');
+            document.body.classList.add('has-max');
+            btn.textContent = '⤡';
+            btn.title = 'Restore';
+            // Resize Plotly charts in the card so they reflow to the new size
+            setTimeout(() => {
+              card.querySelectorAll('[id^=plot-]').forEach((el) => {
+                try { Plotly.Plots.resize(el); } catch (_) {}
+              });
+              const ash = document.getElementById('ash-chart');
+              if (ash && card.contains(ash)) {
+                try { Plotly.Plots.resize(ash); } catch (_) {}
+              }
+            }, 30);
+          }
+        }
+      });
+
+      function restoreMax() {
+        if (!currentMax) return;
+        currentMax.classList.remove('maximized');
+        document.body.classList.remove('has-max');
+        const btn = currentMax.querySelector('.max-btn');
+        if (btn) { btn.textContent = '⛶'; btn.title = 'Maximize'; }
+        const card = currentMax;
+        currentMax = null;
+        setTimeout(() => {
+          card.querySelectorAll('[id^=plot-]').forEach((el) => {
+            try { Plotly.Plots.resize(el); } catch (_) {}
+          });
+          const ash = document.getElementById('ash-chart');
+          if (ash && card.contains(ash)) {
+            try { Plotly.Plots.resize(ash); } catch (_) {}
+          }
+        }, 30);
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && currentMax) {
+          restoreMax();
+        }
+      });
+    })();
+
+    // ---- Per-section maximize for dbms_xplan output (inside .tuning-result) ----
+    (function xplanMax() {
+      let xplanMaxedBlock = null;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.xplan-max');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const block = btn.closest('.xplan-block');
+        if (!block) return;
+        if (xplanMaxedBlock === block) {
+          // restore
+          block.classList.remove('xplan-maxed');
+          btn.textContent = '⛶';
+          btn.title = 'Maximize';
+          xplanMaxedBlock = null;
+        } else {
+          if (xplanMaxedBlock) {
+            const prevBtn = xplanMaxedBlock.querySelector('.xplan-max');
+            if (prevBtn) { prevBtn.textContent = '⛶'; prevBtn.title = 'Maximize'; }
+            xplanMaxedBlock.classList.remove('xplan-maxed');
+          }
+          xplanMaxedBlock = block;
+          block.classList.add('xplan-maxed');
+          btn.textContent = '⤡';
+          btn.title = 'Restore';
+          block.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && xplanMaxedBlock) {
+          const btn = xplanMaxedBlock.querySelector('.xplan-max');
+          if (btn) { btn.textContent = '⛶'; btn.title = 'Maximize'; }
+          xplanMaxedBlock.classList.remove('xplan-maxed');
+          xplanMaxedBlock = null;
+        }
+      });
+    })();
+
+    // ---- Full-page modal: open ALL sections of an xplan output in one overlay ----
+    (function xplanModal() {
+      function buildModalSections(blocks) {
+        let html = '';
+        for (const b of blocks) {
+          if (b.type === 'sql') {
+            html += '<div class="xplan-modal-section"><h3>📄 SQL</h3><pre>' +
+                    escapeHtml(b.lines.join('\n')) + '</pre></div>';
+          } else if (b.type === 'plan') {
+            const steps = b.lines.filter(l => XPLAN_PIPE_RE.test(l) && /^\|\s*\*?\s*\d+\s*\|/.test(l)).length;
+            html += '<div class="xplan-modal-section"><h3>🌳 Plan table' +
+                    (steps ? '<span class="meta">' + steps + ' steps</span>' : '') +
+                    '</h3><pre>' + escapeHtml(b.lines.join('\n')) + '</pre></div>';
+          } else if (b.type === 'section') {
+            const all = b.lines.slice();
+            html += '<div class="xplan-modal-section"><h3>' + escapeHtml(b.label) + '</h3><pre>' +
+                    escapeHtml(all.join('\n')) + '</pre></div>';
+          } else if (b.type === 'meta') {
+            html += '<div class="xplan-modal-section"><h3>' + escapeHtml(b.label.replace(/^📄\s*/, '')) + '</h3>' +
+                    '<pre style="white-space:pre-wrap;">' + escapeHtml(b.label) + '</pre></div>';
+          } else if (b.type === 'text') {
+            html += '<div class="xplan-modal-section"><pre>' + escapeHtml(b.lines.join('\n')) + '</pre></div>';
+          }
+        }
+        return html;
+      }
+
+      function openModal(blocks, scriptName, sqlId) {
+        // Close any existing modal
+        const existing = document.getElementById('xplan-modal-backdrop');
+        if (existing) existing.remove();
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'xplan-modal-backdrop';
+        backdrop.id = 'xplan-modal-backdrop';
+        const title = (scriptName || 'dbms_xplan') +
+                      (sqlId ? ' · ' + sqlId : '') +
+                      ' · ' + blocks.length + ' section(s)';
+        backdrop.innerHTML =
+          '<div class="xplan-modal" role="dialog" aria-label="Plan output full page">' +
+            '<div class="xplan-modal-head">' +
+              '<div class="title">📋 ' + escapeHtml(title) + '</div>' +
+              '<button class="icon-btn" type="button" data-action="copy" title="Copy raw text to clipboard">📋</button>' +
+              '<button class="icon-btn" type="button" data-action="close" title="Close (Esc)">✕</button>' +
+            '</div>' +
+            '<div class="xplan-modal-body">' + buildModalSections(blocks) + '</div>' +
+          '</div>';
+        document.body.appendChild(backdrop);
+
+        // Close handlers
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) closeModal();
+          const action = e.target.closest('[data-action]');
+          if (!action) return;
+          if (action.dataset.action === 'close') closeModal();
+          if (action.dataset.action === 'copy') {
+            const raw = blocks.map(b => {
+              if (b.type === 'sql')     return 'SQL:\n' + b.lines.join('\n');
+              if (b.type === 'plan')    return 'Plan table:\n' + b.lines.join('\n');
+              if (b.type === 'section') return b.label + ':\n' + b.lines.join('\n');
+              if (b.type === 'meta')    return b.label;
+              if (b.type === 'text')    return b.lines.join('\n');
+              return '';
+            }).filter(Boolean).join('\n\n');
+            const btn = action;
+            navigator.clipboard.writeText(raw).then(() => {
+              const orig = btn.textContent; btn.textContent = '✓';
+              setTimeout(() => { btn.textContent = orig; }, 1200);
+            }).catch(() => {});
+          }
+        });
+      }
+      function closeModal() {
+        const bd = document.getElementById('xplan-modal-backdrop');
+        if (bd) bd.remove();
+      }
+
+      // Reconstruct blocks from the rendered .xplan-wrap element by re-parsing
+      // the underlying raw lines.  We do that by walking the blocks metadata
+      // we attached to the wrapper (data-modal-blocks count) and by reading
+      // each .xplan-block's <pre> text + .xplan-block-head label.
+      function collectBlocksFromWrap(wrap) {
+        const out = [];
+        wrap.querySelectorAll(':scope > .xplan-block').forEach((blk) => {
+          const head = blk.querySelector('.xplan-block-head');
+          const pre  = blk.querySelector('pre');
+          const label = head ? head.textContent.trim() : '';
+          const text  = pre  ? pre.textContent : '';
+          // Re-derive block type from label
+          if (/^📄\s*SQL/.test(label) || /SQL_ID/i.test(label)) {
+            out.push({ type: 'sql', lines: text.split('\n') });
+          } else if (/^🌳\s*Plan table/.test(label)) {
+            out.push({ type: 'plan', lines: text.split('\n') });
+          } else {
+            out.push({ type: 'section', label: label, lines: text.split('\n') });
+          }
+        });
+        // Meta lines (e.g. "Plan hash value: NNN") live in .xplan-meta siblings
+        wrap.querySelectorAll(':scope > .xplan-meta').forEach((m) => {
+          out.push({ type: 'meta', label: m.textContent.trim(), lines: [] });
+        });
+        // Free text
+        wrap.querySelectorAll(':scope > .xplan-text').forEach((t) => {
+          out.push({ type: 'text', lines: t.textContent.split('\n') });
+        });
+        return out;
+      }
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.xplan-full');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const block = btn.closest('.xplan-block');
+        if (!block) return;
+        const wrap = block.closest('.xplan-wrap');
+        if (!wrap) return;
+        // Find the parent tuning-result so we can pull script name + sql_id
+        const result = wrap.closest('.tuning-result');
+        const row    = result ? result.closest('.tuning-row') : null;
+        const scriptName = row ? row.dataset.name : null;
+        // sql_id: read from the input on the row
+        const sqlIdInp = row ? row.querySelector('input[data-input="sql_id"]') : null;
+        const sqlId = sqlIdInp ? sqlIdInp.value : null;
+        const blocks = collectBlocksFromWrap(wrap);
+        openModal(blocks, scriptName, sqlId);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('xplan-modal-backdrop')) {
+          closeModal();
+        }
+      });
+    })();
+  </script>
+{% include "_chat_widget.html" %}
+</body>
+</html>

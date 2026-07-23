@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🤖 Oracle AI Assistant</title>
+<link rel="stylesheet" href="/static/app.css?v=1">
+<link rel="stylesheet" href="/static/chatbot/widget.css?v=3">
+<link rel="stylesheet" href="/static/chatbot/chat_page.css?v=12">
+</head>
+<body class="chat-page">
+  <header class="topbar">
+    <a class="brand" href="/">⬅ Dashboard</a>
+    <a class="brand" href="/partitions?container={{ container }}">🧩 Partitions</a>
+    <a class="brand" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+    <a class="brand" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+    <div class="title">🤖 Oracle AI Assistant</div>
+    <div class="topbar-right">
+      <label class="picker">
+        <span>Model</span>
+        <select id="model-picker"></select>
+      </label>
+      <label class="picker">
+        <span>Container</span>
+        <select id="container-picker">
+          <option value="default">— default —</option>
+          {% for c in containers %}
+          <option value="{{ c.id }}" {% if c.id==container %}selected{% endif %}>{{ c.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button id="theme-toggle" class="ghost" title="Toggle theme">🌓</button>
+    </div>
+  </header>
+
+  <main class="chat-shell">
+    <aside class="sidebar" id="sidebar">
+      <button id="new-chat-btn" class="primary new-chat">＋ New chat</button>
+      <div class="history-label">Recent</div>
+      <ul class="history" id="history-list">
+        {% for c in conversations %}
+        <li class="history-item {% if active_conversation and c.id==active_conversation.id %}active{% endif %}"
+            data-id="{{ c.id }}">
+          <span class="hi-title" title="{{ c.title }}">{{ c.title }}</span>
+          <span class="hi-meta">{{ c.message_count }} msg</span>
+          <button class="hi-del" data-del="{{ c.id }}" title="Delete">✕</button>
+        </li>
+        {% endfor %}
+        {% if not conversations %}
+        <li class="empty">No conversations yet. Start a new chat →</li>
+        {% endif %}
+      </ul>
+    </aside>
+
+    <section class="thread" id="thread">
+      <div class="messages" id="messages">
+        {% if not active_conversation %}
+        <div class="welcome">
+          <h1>Ask anything about your Oracle databases.</h1>
+          <p class="muted">I can read the catalog, run SQL, summarise results, and chat about Oracle internals.</p>
+          <div class="suggested">
+            <button class="chip" data-q="show me tablespace usage">📊 Tablespace usage</button>
+            <button class="chip" data-q="show me top 10 wait events">🐢 Top wait events</button>
+            <button class="chip" data-q="show me active sessions">🟢 Active sessions</button>
+            <button class="chip" data-q="check database and instance name">🪪 Instance info</button>
+            <button class="chip" data-q="list all users">👥 Users</button>
+            <button class="chip" data-q="show me SGA components">🧠 SGA components</button>
+          </div>
+        </div>
+        {% else %}
+          {% for m in active_messages %}
+          <div class="msg {{ m.role }}">
+            <div class="bubble">
+              {% if m.role == 'user' %}
+                <div class="content">{{ m.content }}</div>
+              {% else %}
+                {{ m.content|safe }}
+              {% endif %}
+            </div>
+            <div class="meta">
+              <span class="role">{{ m.role }}</span>
+              {% if m.model %}<span class="m">· {{ m.model }}</span>{% endif %}
+              {% if m.container %}<span class="c">· {{ m.container }}</span>{% endif %}
+              {% if m.mode %}<span class="mode">· {{ m.mode }}</span>{% endif %}
+              {% if m.elapsed_ms %}<span class="t">· {{ m.elapsed_ms }} ms</span>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+      <div class="composer">
+        <button id="shortcuts-btn" class="ghost sc-btn" type="button" title="Browse 2,208 curated script shortcuts">📚 Shortcuts</button>
+        <textarea id="composer-input" rows="1" placeholder="Ask the Oracle AI Assistant…  (Enter to send · Shift+Enter for newline)"></textarea>
+        <button id="send-btn" class="primary send-btn">Send ▸</button>
+        <button id="stop-btn" class="ghost" hidden>Stop</button>
+      </div>
+    </section>
+
+    <!-- Shortcut browser popover -->
+    <div id="shortcuts-pop" class="shortcuts-pop" hidden>
+      <div class="shortcuts-head">
+        <input id="shortcuts-search" type="text" placeholder="Search 2,208 scripts…" autocomplete="off" />
+        <div class="shortcuts-filters">
+          <button class="filter-btn active" data-lib="all">All</button>
+          <button class="filter-btn" data-lib="tpt-oracle">tpt</button>
+          <button class="filter-btn" data-lib="xt_scripts">xt</button>
+          <button class="filter-btn" data-lib="sqldb360">sqldb</button>
+          <button class="filter-btn" data-lib="my_favorite">myfav</button>
+        </div>
+        <div class="shortcuts-hint">Click any shortcut to insert it. Type <code>/&lt;shortcut&gt;</code> in the chat to use it directly.</div>
+      </div>
+      <div id="shortcuts-list" class="shortcuts-list"></div>
+      <div class="shortcuts-foot">
+        <span id="shortcuts-count">0 shortcuts</span>
+        <button id="shortcuts-close" class="ghost" type="button">Close</button>
+      </div>
+    </div>
+  </main>
+
+  <script>window.__CHAT_CONTEXT__ = {
+    container: "{{ container }}",
+    model: "{{ default_model }}",
+    conversation_id: "{{ active_conversation.id if active_conversation else '' }}",
+  };</script>
+  <script src="/static/chatbot/widget.js?v=4"></script>
+  <script src="/static/chatbot/chat_page.js?v=6"></script>
+</body>
+</html>

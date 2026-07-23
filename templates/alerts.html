@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alerts · Oracle 23ai Monitor</title>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+      --grad-good:linear-gradient(135deg,#1a7f37 0%,#3fb950 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+      --grad-good:linear-gradient(135deg,#1a7f37 0%,#2da44e 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    /* ----- Top bar ----- */
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-good); -webkit-background-clip: text;
+                          background-clip: text; color: transparent; }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .btn { background: var(--bg-1); color: var(--fg);
+                         border: 1px solid var(--border); border-radius: 6px;
+                         padding: .4rem .7rem; cursor: pointer; font-size: .92rem; }
+    header.topbar .btn:hover { border-color: var(--accent); color: var(--accent); }
+    header.topbar .btn.primary { background: var(--grad-accent); color: white;
+                                 border: none; font-weight: 600;
+                                 box-shadow: 0 4px 12px var(--accent-glow); }
+    header.topbar .btn.primary:hover { filter: brightness(1.1); }
+    header.topbar .btn.success { background: var(--grad-good); color: white;
+                                 border: none; font-weight: 600;
+                                 box-shadow: 0 4px 12px rgba(63,185,80,.30); }
+    header.topbar .btn.success:hover { filter: brightness(1.1); }
+    header.topbar .summary { display: flex; align-items: center; gap: .5rem;
+                             padding: .35rem .7rem; background: var(--bg-1);
+                             border: 1px solid var(--border); border-radius: 6px;
+                             font-size: .9rem; }
+    header.topbar .summary .dot { width: 10px; height: 10px; border-radius: 50%;
+                                  display: inline-block; }
+    header.topbar .summary .dot.ok { background: var(--good); }
+    header.topbar .summary .dot.warn { background: var(--warn); }
+    header.topbar .summary .dot.bad { background: var(--bad); }
+
+    /* ----- Layout ----- */
+    .layout { display: grid; grid-template-columns: 300px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .item { display: flex; align-items: center; gap: .5rem;
+                     padding: .45rem .55rem; border-radius: 6px;
+                     color: var(--fg); cursor: pointer; font-size: .9rem;
+                     border: 1px solid transparent; }
+    .sidebar .item:hover { background: var(--bg-2); }
+    .sidebar .item .label { flex: 1; }
+    .sidebar .item .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg-mute); flex: 0 0 auto; }
+    .sidebar .item .dot.ok { background: var(--good); }
+    .sidebar .item .dot.warn { background: var(--warn); }
+    .sidebar .item .dot.bad { background: var(--bad); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .22; pointer-events: none; }
+    .card:hover { box-shadow: var(--card-shadow-hi); border-color: var(--accent); transform: translateY(-1px); }
+    .card .head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem;
+                  position: relative; z-index: 1; }
+    .card .head h2 { margin: 0; font-size: 1.05rem; }
+    .card .head .grow { flex: 1; }
+    .card .head .meta { font-size: .82rem; color: var(--fg-dim); }
+    .card .head .sev { display: inline-block; padding: .18rem .55rem;
+                       border-radius: 999px; font-size: .75rem;
+                       font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .card .head .sev.ok { background: rgba(63,185,80,.15); color: var(--good); border: 1px solid var(--good); }
+    .card .head .sev.warn { background: rgba(210,153,34,.15); color: var(--warn); border: 1px solid var(--warn); }
+    .card .head .sev.bad { background: rgba(248,81,73,.15); color: var(--bad); border: 1px solid var(--bad); }
+    .card .head .sev.pending { background: var(--bg-1); color: var(--fg-mute); border: 1px solid var(--border); }
+    .card .desc { color: var(--fg-dim); font-size: .9rem; margin: .25rem 0 .6rem;
+                  position: relative; z-index: 1; }
+    .card .actions { display: flex; gap: .4rem; flex-wrap: wrap;
+                     margin-top: .6rem; position: relative; z-index: 1; }
+    .card .actions .btn { background: var(--bg-1); color: var(--fg);
+                          border: 1px solid var(--border); border-radius: 6px;
+                          padding: .35rem .6rem; cursor: pointer; font-size: .85rem; }
+    .card .actions .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .card .actions .btn.primary { background: var(--grad-accent); color: white;
+                                  border: none; font-weight: 600; }
+    .card .actions .btn.small { padding: .15rem .4rem; font-size: .75rem;
+                                 background: var(--bg-1); border: 1px solid var(--border);
+                                 border-radius: 4px; color: var(--fg-dim); }
+    .card .actions .btn.small:hover { color: var(--accent); border-color: var(--accent); }
+    .card .actions .btn.danger { background: linear-gradient(135deg,#cf222e 0%,#f85149 100%);
+                                 color: white; border: none; font-weight: 600; }
+    .card .actions .btn.warn { background: linear-gradient(135deg,#9a6700 0%,#d29922 100%);
+                                color: white; border: none; font-weight: 600; }
+    .card .details .trclist { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .card .details .trc-view { cursor: pointer; }
+
+    .card .details { position: relative; z-index: 1; }
+    .card .details .tablewrap { max-height: 320px; overflow: auto;
+                                border: 1px solid var(--border); border-radius: 8px; }
+    table.t { border-collapse: collapse; font-size: .85rem; width: 100%;
+              font-variant-numeric: tabular-nums; }
+    table.t thead th { position: sticky; top: 0; background: var(--bg-1);
+                       text-align: left; padding: .45rem .65rem; color: var(--fg-dim);
+                       border-bottom: 1px solid var(--border); font-weight: 600; }
+    table.t tbody td { padding: .4rem .65rem; border-bottom: 1px solid var(--border-soft);
+                       white-space: nowrap; max-width: 360px;
+                       overflow: hidden; text-overflow: ellipsis; }
+    table.t tbody tr:nth-child(even) { background: var(--bg-2); }
+    table.t td.num { text-align: right; }
+    table.t td.null { color: var(--fg-mute); font-style: italic; text-align: center; }
+
+    .card pre.sql { background: var(--bg-1); color: var(--fg);
+                    border: 1px solid var(--border); border-radius: 8px;
+                    padding: .6rem .7rem; font-size: .82rem; overflow-x: auto;
+                    max-height: 200px; margin: .5rem 0 0; }
+    .card pre.sql.hidden { display: none; }
+    .card pre.err { background: rgba(248,81,73,.08); color: var(--bad);
+                    border: 1px solid var(--bad); border-radius: 8px;
+                    padding: .6rem .7rem; font-size: .82rem; margin: .5rem 0 0; }
+
+    .empty { color: var(--fg-mute); font-style: italic; padding: .4rem 0; }
+    .spinner { display: inline-block; width: 14px; height: 14px;
+               border: 2px solid var(--fg-mute); border-top-color: var(--accent);
+               border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ----- Modal (SQL preview) ----- */
+    .modal { display: none; position: fixed; inset: 0;
+             background: rgba(0,0,0,0.55); z-index: 100;
+             align-items: center; justify-content: center; padding: 2rem; }
+    .modal.open { display: flex; }
+    .modal .box { background: var(--grad-card); border: 1px solid var(--border);
+                  border-radius: 12px; padding: 1.2rem 1.4rem;
+                  max-width: 900px; width: 100%; max-height: 80vh; overflow: auto;
+                  box-shadow: var(--card-shadow-hi); }
+    .modal h3 { margin-top: 0; }
+    .modal pre { background: var(--bg-1); color: var(--fg);
+                 border: 1px solid var(--border); border-radius: 8px;
+                 padding: .8rem; font-size: .85rem; overflow: auto;
+                 max-height: 65vh; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">⚡ Oracle 23ai Monitor</span>
+    <span class="crumbs">· <a href="/">Dashboard</a> · <strong>Alerts</strong> · <a href="/partitions?container={{ container }}">Partitions</a> · <a href="/alert_log?container={{ container }}">Alert Log</a></span>
+    <span class="spacer"></span>
+    <span class="summary" id="summary">
+      <span class="dot ok"></span><span id="summary-text">All clear</span>
+    </span>
+    <label style="color: var(--fg-dim); font-size: .9rem;">DB
+      <select id="container-picker">
+        <option value="default">— default —</option>
+        {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id==container %}selected{% endif %}>{{ c.display_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label style="color: var(--fg-dim); font-size: .9rem;">
+      Auto-refresh
+      <input type="checkbox" id="auto-refresh" checked>
+    </label>
+    <button class="btn success" id="run-all-btn">▶ Run all</button>
+    <a class="btn" href="/chat?container={{ container }}">🤖 AI Assistant</a>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <h3>Alerts</h3>
+      <div id="nav-groups"></div>
+    </aside>
+
+    <main class="main" id="alerts-main"></main>
+  </div>
+
+  <div class="modal" id="sql-modal">
+    <div class="box">
+      <h3 id="sql-modal-title">SQL</h3>
+      <p class="muted" id="sql-modal-desc"></p>
+      <pre id="sql-modal-body"></pre>
+      <div style="display:flex; gap:.5rem; margin-top: 1rem;">
+        <button class="btn" id="sql-modal-copy">Copy</button>
+        <button class="btn" id="sql-modal-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ----- Context -----
+    const CTX = {
+      container: {{ container|tojson }},
+      groups: {},
+      entries: [],
+      autoRefreshMs: 30000,
+    };
+
+    // ----- Helpers -----
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function isNum(s) {
+      s = String(s).trim();
+      if (s.startsWith("-")) s = s.slice(1);
+      return s.replace(/[.,]/g, "").length > 0 && /^[\d.,]+$/.test(s);
+    }
+    function asInt(v) {
+      try { return parseInt(String(v).replace(/[, ]/g, ""), 10); } catch (e) { return NaN; }
+    }
+    function fetchJSON(url, opts) {
+      return fetch(url, opts).then(r => r.json());
+    }
+
+    // ----- Render sidebar + cards from catalog -----
+    function renderShell(catalog) {
+      CTX.entries = catalog.alerts;
+      CTX.groups = catalog.grouped;
+      const nav = document.getElementById("nav-groups");
+      nav.innerHTML = "";
+      Object.keys(CTX.groups).forEach(g => {
+        const div = document.createElement("div");
+        div.className = "group";
+        div.innerHTML = `<h3>${esc(g)}</h3>`;
+        CTX.groups[g].forEach(e => {
+          const it = document.createElement("div");
+          it.className = "item";
+          it.dataset.id = e.id;
+          it.innerHTML = `
+            <span class="dot"></span>
+            <span class="label" title="${esc(e.description)}">${esc(e.title)}</span>
+          `;
+          it.addEventListener("click", () => {
+            const card = document.getElementById("card-" + e.id);
+            if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          div.appendChild(it);
+        });
+        nav.appendChild(div);
+      });
+
+      const main = document.getElementById("alerts-main");
+      main.innerHTML = "";
+      CTX.entries.forEach(e => {
+        const card = document.createElement("section");
+        card.className = "card";
+        card.id = "card-" + e.id;
+        card.dataset.id = e.id;
+        card.innerHTML = `
+          <div class="head">
+            <h2>${esc(e.title)}</h2>
+            <span class="grow"></span>
+            <span class="meta" data-role="meta">never run</span>
+            <span class="sev pending" data-role="sev">Pending</span>
+          </div>
+          <div class="desc">${esc(e.description)}</div>
+          <div class="actions">
+            <button class="btn primary" data-role="run">▶ Run</button>
+            <button class="btn" data-role="sql">Show SQL</button>
+          </div>
+          <div class="details" data-role="details"></div>
+        `;
+        card.querySelector('[data-role="run"]').addEventListener("click", () => runAlert(e.id, card));
+        card.querySelector('[data-role="sql"]').addEventListener("click", () => showSQL(e.id));
+        main.appendChild(card);
+      });
+    }
+
+    function setCardPending(card) {
+      card.querySelector('[data-role="sev"]').className = "sev pending";
+      card.querySelector('[data-role="sev"]').textContent = "Running…";
+      card.querySelector('[data-role="meta"]').innerHTML = '<span class="spinner"></span>';
+      card.querySelector('[data-role="details"]').innerHTML = "";
+    }
+
+    function renderResult(card, r) {
+      const sev = r.severity || "ok";
+      const meta = r.error
+        ? `<span style="color: var(--bad)">error</span>`
+        : `${r.row_count} row(s) · ${r.elapsed_ms} ms`;
+      card.querySelector('[data-role="meta"]').textContent = meta;
+      const sevEl = card.querySelector('[data-role="sev"]');
+      sevEl.className = "sev " + sev;
+      sevEl.textContent = sev.toUpperCase();
+
+      // Sidebar dot
+      const navItem = document.querySelector(`.sidebar .item[data-id="${card.dataset.id}"] .dot`);
+      if (navItem) {
+        navItem.className = "dot " + sev;
+      }
+
+      const det = card.querySelector('[data-role="details"]');
+      if (r.error) {
+        det.innerHTML = `<pre class="err">${esc(r.error)}</pre>`;
+        return;
+      }
+      if (!r.columns || r.columns.length === 0) {
+        det.innerHTML = `<div class="empty">no columns</div>`;
+        return;
+      }
+      if (!r.rows || r.rows.length === 0) {
+        det.innerHTML = `<div class="empty">no rows</div>`;
+        return;
+      }
+      let html = `<div class="tablewrap"><table class="t"><thead><tr>`;
+      r.columns.forEach(c => { html += `<th>${esc(c)}</th>`; });
+      html += "</tr></thead><tbody>";
+      const findCol = (name) => r.columns.findIndex(c => c.toUpperCase() === name);
+      const idxIncident = findCol("INCIDENT_ID");
+      const idxTrc = findCol("TRC_FILES");
+      const idxTs = findCol("TIMESTAMP");
+      const idxCode = findCol("ORA_CODE");
+      r.rows.slice(0, 200).forEach((row, rowIdx) => {
+        html += "<tr>";
+        row.forEach((v, colIdx) => {
+          if (v == null || v === "") {
+            html += `<td class="null"><i>NULL</i></td>`;
+          } else {
+            const cls = isNum(v) ? ' class="num"' : "";
+            // Special-case TRC_FILES column: turn the file paths into clickable
+            // "view" links that fetch the .trc via /api/alerts/trace.
+            if (idxTrc >= 0 && colIdx === idxTrc && idxIncident >= 0) {
+              const incidentId = row[idxIncident];
+              if (incidentId != null && incidentId !== "") {
+                const files = String(v).split("|").map(s => s.trim()).filter(Boolean);
+                let links = "";
+                files.forEach((f, i) => {
+                  const base = f.split("/").pop().replace(/#\d+$/, "");
+                  links += `<button class="btn small trc-view"
+                                 data-incident="${esc(incidentId)}"
+                                 data-idx="${i}"
+                                 data-path="${esc(f)}"
+                                 title="${esc(f)}">view ${esc(base)}</button> `;
+                });
+                html += `<td${cls}><div class="trclist">${links || esc(v)}</div></td>`;
+                return;
+              }
+            }
+            html += `<td${cls}>${esc(v)}</td>`;
+          }
+        });
+        html += "</tr>";
+      });
+      html += "</tbody></table></div>";
+      if (r.rows.length > 200) {
+        html += `<div class="empty">showing first 200 of ${r.rows.length} rows</div>`;
+      }
+      det.innerHTML = html;
+      // Bind .trc-view clicks (event delegation per card)
+      det.querySelectorAll(".trc-view").forEach(btn => {
+        btn.addEventListener("click", () => viewTrace(btn));
+      });
+    }
+
+    function updateSummary() {
+      const cards = document.querySelectorAll(".card");
+      let bad = 0, warn = 0, ok = 0;
+      cards.forEach(c => {
+        const sev = c.querySelector('[data-role="sev"]').textContent.toLowerCase();
+        if (sev === "bad") bad++;
+        else if (sev === "warn") warn++;
+        else if (sev === "ok") ok++;
+      });
+      const dot = document.querySelector("#summary .dot");
+      const text = document.getElementById("summary-text");
+      if (bad > 0) { dot.className = "dot bad"; text.textContent = `${bad} CRITICAL`; }
+      else if (warn > 0) { dot.className = "dot warn"; text.textContent = `${warn} WARN`; }
+      else if (ok > 0) { dot.className = "dot ok"; text.textContent = "All clear"; }
+      else { dot.className = "dot"; text.textContent = "—"; }
+    }
+
+    async function runAlert(id, card) {
+      setCardPending(card);
+      try {
+        const r = await fetchJSON(`/api/alerts/run/${id}?container=${encodeURIComponent(CTX.container)}`);
+        renderResult(card, r);
+      } catch (e) {
+        card.querySelector('[data-role="meta"]').textContent = String(e);
+        card.querySelector('[data-role="sev"]').className = "sev bad";
+        card.querySelector('[data-role="sev"]').textContent = "ERROR";
+      }
+      updateSummary();
+    }
+
+    async function runAll() {
+      const cards = Array.from(document.querySelectorAll(".card"));
+      // Fire sequentially to avoid hammering the DB. Each is small.
+      for (const c of cards) {
+        await runAlert(c.dataset.id, c);
+      }
+    }
+
+    async function showSQL(id) {
+      const r = await fetchJSON(`/api/alerts/run/${id}?container=${encodeURIComponent(CTX.container)}`);
+      const m = document.getElementById("sql-modal");
+      document.getElementById("sql-modal-title").textContent = r.title || id;
+      document.getElementById("sql-modal-desc").textContent = r.description || "";
+      document.getElementById("sql-modal-body").textContent = r.sql || "(no SQL)";
+      m.classList.add("open");
+    }
+
+    async function viewTrace(btn) {
+      const incident = btn.dataset.incident;
+      const idx      = btn.dataset.idx;
+      const path     = btn.dataset.path;
+      const m        = document.getElementById("sql-modal");
+      document.getElementById("sql-modal-title").textContent =
+        `Trace file for incident ${incident}`;
+      document.getElementById("sql-modal-desc").textContent = path || "";
+      document.getElementById("sql-modal-body").textContent = "Loading .trc …";
+      m.classList.add("open");
+      try {
+        const url = `/api/alerts/trace/${encodeURIComponent(incident)}/${encodeURIComponent(idx)}` +
+                    `?container=${encodeURIComponent(CTX.container)}&max_bytes=200000`;
+        const r = await fetchJSON(url);
+        if (r.error) {
+          document.getElementById("sql-modal-body").textContent =
+            `Could not read trace file:\n${r.error}`;
+          return;
+        }
+        const head = `# ${r.path}\n# ${r.bytes_read} bytes read\n\n`;
+        document.getElementById("sql-modal-body").textContent = head + (r.content || "");
+      } catch (e) {
+        document.getElementById("sql-modal-body").textContent = "Error: " + e;
+      }
+    }
+
+    // ----- Boot -----
+    document.getElementById("sql-modal-close").addEventListener("click", () => {
+      document.getElementById("sql-modal").classList.remove("open");
+    });
+    document.getElementById("sql-modal-copy").addEventListener("click", async () => {
+      const t = document.getElementById("sql-modal-body").textContent;
+      try { await navigator.clipboard.writeText(t); } catch (e) {}
+    });
+    document.getElementById("sql-modal").addEventListener("click", (e) => {
+      if (e.target.id === "sql-modal") e.currentTarget.classList.remove("open");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.getElementById("sql-modal").classList.remove("open");
+      }
+    });
+    document.getElementById("run-all-btn").addEventListener("click", runAll);
+    document.getElementById("container-picker").addEventListener("change", (e) => {
+      CTX.container = e.target.value;
+      const url = new URL(window.location.href);
+      url.searchParams.set("container", CTX.container);
+      window.location.href = url.toString();
+    });
+
+    let autoTimer = null;
+    function startAuto() {
+      if (autoTimer) clearInterval(autoTimer);
+      autoTimer = setInterval(() => { if (document.getElementById("auto-refresh").checked) runAll(); }, CTX.autoRefreshMs);
+    }
+    document.getElementById("auto-refresh").addEventListener("change", startAuto);
+
+    // Initial load
+    fetchJSON("/api/alerts/catalog").then(renderShell).then(() => {
+      runAll();
+      startAuto();
+    });
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

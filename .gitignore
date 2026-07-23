@@ -1,0 +1,47 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Local data / databases
+*.db
+containers.db
+app/containers.db
+app/reports/*.db
+data/oracle_monitor.db
+data/registry.db
+
+# Logs
+*.log
+app.log
+uvicorn.log
+/tmp/*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
+*.swp
+
+# Sample reports (the AWR/ folder)
+AWR/
+01606_edb360_*.html
+*.awr.html
+
+# Reports (cache)
+reports_downloads/
+ash_sections.json
+edb360_index.json
+shortcuts_full.json
+shortcuts_full.txt
+chatbot_shortcuts_complete.txt
+chatbot_shortcuts_focus.txt
+
+# User-specific
+.env
+*.local

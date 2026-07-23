@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>tunas360 · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="stylesheet" href="/static/chatbot/widget.css">
+  <style>
+    :root {
+      --bg:#0d1117; --bg-soft:#161b22; --bg-elev:#1c2128;
+      --fg:#e6edf3; --fg-dim:#8b949e; --fg-mute:#6e7681;
+      --accent:#58a6ff; --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --border:#30363d; --border-soft:#21262d;
+    }
+    [data-theme="light"] {
+      --bg:#ffffff; --bg-soft:#f6f8fa; --bg-elev:#f0f3f6;
+      --fg:#1f2328; --fg-dim:#59636e; --fg-mute:#818b98;
+      --accent:#0969da; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --border:#d0d7de; --border-soft:#e6eaef;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; background:var(--bg); color:var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: grid; grid-template-columns: 280px 1fr;
+           grid-template-rows: auto 1fr; min-height: 100vh; }
+    .topbar { grid-column: 1 / -1; display:flex; align-items:center; gap:.6rem; padding:.6rem 1rem;
+              background:var(--bg-soft); border-bottom: 1px solid var(--border);
+              position: sticky; top: 0; z-index: 50; }
+    .topbar .logo { font-weight: 700; color: var(--fg); }
+    .topbar .crumbs { color: var(--fg-dim); font-size: .9rem; margin-left: 1rem; }
+    .topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    .topbar .spacer { flex: 1; }
+    .topbar select, .topbar button, .topbar input { background: var(--bg-elev); color: var(--fg);
+                                                   border: 1px solid var(--border); border-radius: 6px;
+                                                   padding: .35rem .6rem; font-size: .9rem; cursor: pointer; }
+    .topbar input { cursor: text; }
+    .topbar button:hover { background: var(--bg-soft); }
+    .topbar .theme { font-size: 1rem; }
+    .topbar .primary { background: var(--accent); color: white; border-color: var(--accent); }
+    .topbar .primary:hover { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+    .topbar .primary:disabled { opacity: .5; cursor: not-allowed; }
+
+    .sidebar { background: var(--bg-soft);
+               border-right: 1px solid var(--border); padding: 1rem;
+               height: calc(100vh - 56px); overflow-y: auto; position: sticky; top: 56px; }
+    .sidebar h3 { margin: 0 0 .5rem 0; color: var(--fg-dim); font-size: .75rem;
+                  text-transform: uppercase; letter-spacing: .05em; }
+    .sidebar .group { margin-bottom: 1.2rem; }
+    .sidebar .item { display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
+                     border-radius: 6px; cursor: pointer; color: var(--fg);
+                     font-size: .9rem; transition: background .12s; text-decoration: none; }
+    .sidebar .item:hover { background: var(--bg-elev); }
+    .sidebar .item.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                            border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-mute);
+                          flex-shrink: 0; }
+    .sidebar .item .dot.ok { background: var(--good); }
+    .sidebar .item .label { flex: 1; }
+    .sidebar .item .sub { color: var(--fg-mute); font-size: .7rem; display: block; }
+    .sidebar .nav-link { display:flex; align-items:center; gap:.5rem; padding:.5rem .55rem;
+                          border-radius: 6px; color: var(--fg); text-decoration: none;
+                          font-size: .9rem; }
+    .sidebar .nav-link:hover { background: var(--bg-elev); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                                border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .nav-link .ico { width: 18px; text-align: center; }
+
+    .main { flex: 1; padding: 1rem 1.4rem; min-width: 0; }
+    .main h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
+    .main .sub { color: var(--fg-dim); font-size: .9rem; margin-bottom: 1rem; }
+
+    .summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem;
+                     margin-bottom: 1rem; }
+    .summary-strip .card { background: var(--bg-soft); border: 1px solid var(--border);
+                           border-radius: 10px; padding: .8rem 1rem; }
+    .summary-strip .card .label { color: var(--fg-dim); font-size: .75rem;
+                                  text-transform: uppercase; letter-spacing: .04em; }
+    .summary-strip .card .value { font-size: 1.6rem; font-weight: 700; margin-top: .15rem; }
+
+    .card { background: var(--bg-soft); border: 1px solid var(--border);
+            border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem; }
+    .card h2 { margin: 0 0 .6rem 0; font-size: 1.05rem; display: flex;
+               align-items: center; gap: .5rem; }
+    .card h2 .badge { font-size: .65rem; background: var(--bg-elev); color: var(--fg-dim);
+                       padding: .1rem .4rem; border-radius: 4px;
+                       text-transform: uppercase; letter-spacing: .04em; }
+    .card h2 .num { font-size: .7rem; background: color-mix(in srgb, var(--accent) 18%, transparent);
+                    color: var(--accent); padding: .1rem .4rem; border-radius: 4px;
+                    font-weight: 600; }
+    .card .desc { color: var(--fg-dim); font-size: .82rem; margin-bottom: .6rem; }
+    .card .row-actions { margin-left: auto; display: flex; gap: .35rem; }
+    .card .row-actions button { background: var(--bg-elev); color: var(--fg);
+                                border: 1px solid var(--border); border-radius: 6px;
+                                padding: .2rem .5rem; font-size: .78rem; cursor: pointer; }
+    .card .row-actions button:hover { background: var(--bg); }
+    .card .empty { color: var(--fg-mute); font-style: italic; padding: 1rem; text-align: center; }
+    .card .meta { color: var(--fg-mute); font-size: .75rem; margin-bottom: .6rem; }
+
+    table.dt { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    table.dt th, table.dt td { padding: .35rem .55rem; border-bottom: 1px solid var(--border-soft);
+                               text-align: left; vertical-align: top; }
+    table.dt th { color: var(--fg-dim); font-weight: 600; background: var(--bg-elev);
+                  position: sticky; top: 0; }
+    table.dt tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .scroll-x { overflow-x: auto; max-height: 380px; overflow-y: auto;
+                border: 1px solid var(--border-soft); border-radius: 6px; }
+    .scroll-x table.dt th { position: sticky; top: 0; z-index: 1; }
+
+    .grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); }
+    .grid > .card { margin-bottom: 0; }
+
+    .toast { position: fixed; right: 1rem; bottom: 1rem; background: var(--bg-elev);
+             color: var(--fg); border: 1px solid var(--border); border-radius: 8px;
+             padding: .6rem 1rem; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.4);
+             opacity: 0; transition: opacity .25s, transform .25s;
+             transform: translateY(8px); pointer-events: none; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok  { border-color: var(--good); }
+    .toast.err { border-color: var(--bad); }
+
+    .err-banner { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent);
+                  border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent);
+                  padding: .5rem .7rem; border-radius: 6px; font-size: .8rem; margin-bottom: .6rem; }
+
+    .pulse { display:inline-block; width: 8px; height: 8px; border-radius:50%;
+             background: var(--good); margin-right: .35rem; box-shadow: 0 0 6px var(--good); }
+    .pulse.idle { background: var(--fg-mute); box-shadow: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🔍 Oracle Monitor</span>
+    <span class="crumbs"><a href="/">Dashboard</a> · tunas360</span>
+    <span class="spacer"></span>
+    <label>Container
+      <select id="container-sel" style="margin-left:.3rem">
+        {% for c in containers %}
+          <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Sample (s)
+      <input id="sleep-seconds" type="number" min="0.1" max="30" step="0.5" value="1" style="width:80px; margin-left:.3rem">
+    </label>
+    <button id="sample-btn" class="primary">📸 Sample Now</button>
+    <button id="refresh-all-btn" class="primary">↻ Refresh All</button>
+    <button id="theme-btn" class="theme">🌙</button>
+  </header>
+
+  <aside class="sidebar">
+    <div class="group">
+      <h3>Sections</h3>
+      <div id="section-list">
+        <div class="item"><span class="label">Loading…</span></div>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Navigation</h3>
+      <a class="nav-link" href="/"><span class="ico">📊</span>Dashboard</a>
+      <a class="nav-link" href="/sql/console"><span class="ico">⌨️</span>SQL Console</a>
+      <a class="nav-link" href="/sql/plan"><span class="ico">🔧</span>SQL Tuning</a>
+      <a class="nav-link" href="/server_health"><span class="ico">🩺</span>Server Health</a>
+      <a class="nav-link" href="/top"><span class="ico">⚡</span>Top Activities</a>
+      <a class="nav-link" href="/storage"><span class="ico">💾</span>Storage</a>
+      <a class="nav-link" href="/partitions"><span class="ico">🧩</span>Partitions</a>
+      <a class="nav-link" href="/alerts"><span class="ico">🚨</span>Alerts</a>
+      <a class="nav-link" href="/alert_log"><span class="ico">🚨</span>Alert Log</a>
+      <a class="nav-link active" href="/tunas360"><span class="ico">📈</span>tunas360</a>
+      <a class="nav-link" href="/blocking"><span class="ico">⛓️</span>Blocking</a>
+    </div>
+    <div class="group">
+      <h3>Snapshot</h3>
+      <div id="snap-meta" style="font-size:.78rem; color:var(--fg-mute); line-height:1.5">
+        Click <b>Sample Now</b> to populate.
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <h1>tunas360 — Full Database Health Report</h1>
+    <div class="sub">Mauro Pagano-style 16-section report driven by a START+STOP snapshot of gv$sysstat, gv$sesstat, gv$sys_time_model, gv$segstat, and gv$session. Click <b>Sample Now</b> to capture deltas, then <b>Refresh All</b> to render every section.</div>
+
+    <div id="cards" class="grid">
+      <div class="card"><div class="empty">Loading sections…</div></div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const CONTAINER = {{ container|tojson }};
+    const SECTIONS_URL = "/api/tunas360/sections";
+    const SNAPSHOT_URL = (cid, s) => `/api/tunas360/snapshot?container=${encodeURIComponent(cid)}&sleep_seconds=${encodeURIComponent(s)}`;
+    const RUN_URL = (cid, sid) => `/api/tunas360/run/${encodeURIComponent(sid)}?container=${encodeURIComponent(cid)}`;
+
+    let SECTIONS = [];
+    const cardEls = {};
+
+    function toast(msg, kind) {
+      const el = document.getElementById("toast");
+      el.className = "toast show " + (kind || "");
+      el.textContent = msg;
+      setTimeout(() => { el.className = "toast " + (kind || ""); }, 2500);
+    }
+
+    function fmtNum(v) {
+      if (v == null) return "";
+      if (typeof v === "string") return v;
+      const n = Number(v);
+      if (!isFinite(n)) return String(v);
+      if (Math.abs(n) >= 1e9) return (n/1e9).toFixed(2) + "B";
+      if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(2) + "M";
+      if (Math.abs(n) >= 1e3) return (n/1e3).toFixed(2) + "K";
+      return String(n);
+    }
+
+    function renderTable(rows, columns) {
+      if (!rows || !rows.length) return '<div class="empty">No rows.</div>';
+      const header = columns.map(c => `<th>${c}</th>`).join("");
+      const body = rows.map(r => {
+        return "<tr>" + columns.map(c => `<td>${fmtNum(r[c])}</td>`).join("") + "</tr>";
+      }).join("");
+      return `<div class="scroll-x"><table class="dt"><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }
+
+    function setCardState(id, state, payload) {
+      const el = cardEls[id];
+      if (!el) return;
+      const body = el.querySelector(".card-body");
+      if (state === "loading") {
+        body.innerHTML = '<div class="empty">Loading…</div>';
+      } else if (state === "error") {
+        body.innerHTML = `<div class="err-banner">${(payload || "error").replace(/[<>&]/g, c => ({ "<":"&lt;",">":"&gt;","&":"&amp;" }[c]))}</div>`;
+      } else if (state === "ok") {
+        body.innerHTML = renderTable(payload.rows, payload.columns || []);
+      }
+    }
+
+    async function loadSections() {
+      try {
+        const r = await fetch(SECTIONS_URL);
+        const j = await r.json();
+        SECTIONS = j.sections || [];
+        renderSidebarList();
+        renderCards();
+      } catch (e) {
+        document.getElementById("cards").innerHTML = `<div class="card"><div class="err-banner">${e}</div></div>`;
+      }
+    }
+
+    function renderSidebarList() {
+      const host = document.getElementById("section-list");
+      host.innerHTML = SECTIONS.map((s, i) => `
+        <a class="item" href="#card-${s.id}">
+          <span class="dot ok"></span>
+          <span class="label">${i+1}. ${s.id}<br><span class="sub">${s.main_table}</span></span>
+        </a>`).join("");
+    }
+
+    function renderCards() {
+      const host = document.getElementById("cards");
+      host.innerHTML = SECTIONS.map(s => `
+        <div class="card" id="card-${s.id}">
+          <h2>${s.title}
+            <span class="badge">${s.main_table}</span>
+            <span class="num" id="num-${s.id}">—</span>
+            <span class="row-actions">
+              <button onclick="loadSection('${s.id}')">▶ Run</button>
+            </span>
+          </h2>
+          <div class="desc">${s.description}</div>
+          <div class="meta" id="meta-${s.id}">—</div>
+          <div class="card-body"><div class="empty">Run a snapshot, then click ▶ Run.</div></div>
+        </div>
+      `).join("");
+      SECTIONS.forEach(s => { cardEls[s.id] = document.getElementById(`card-${s.id}`); });
+    }
+
+    async function snapshotNow() {
+      const cid = document.getElementById("container-sel").value || CONTAINER;
+      const sleep = parseFloat(document.getElementById("sleep-seconds").value) || 1;
+      const btn = document.getElementById("sample-btn");
+      btn.disabled = true;
+      toast("Sampling…");
+      try {
+        const r = await fetch(SNAPSHOT_URL(cid, sleep));
+        const j = await r.json();
+        if (j.error) {
+          toast("Snapshot failed: " + j.error, "err");
+          document.getElementById("snap-meta").textContent = "Error: " + j.error;
+        } else {
+          const lines = [
+            `<span class="pulse"></span>Captured at ${j.sample_time_start}`,
+            `Sleep: ${j.sleep_seconds}s · Elapsed: ${j.elapsed_ms}ms`,
+            `Samples: data=${j.rows.TUNAS360_DATA}, sysstat=${j.rows.TUNAS360_SYSSTAT_START}, sesstat=${j.rows.TUNAS360_SESSTAT_START}`,
+            `Time model=${j.rows.TUNAS360_TIMEMODEL_START}, segstat=${j.rows.TUNAS360_SEGSTAT_START}`
+          ];
+          document.getElementById("snap-meta").innerHTML = lines.join("<br>");
+          toast("Snapshot OK · " + j.elapsed_ms + "ms", "ok");
+        }
+      } catch (e) {
+        toast("Snapshot error: " + e, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadSection(id) {
+      const cid = document.getElementById("container-sel").value || CONTAINER;
+      setCardState(id, "loading");
+      const t0 = performance.now();
+      try {
+        const r = await fetch(RUN_URL(cid, id));
+        const j = await r.json();
+        if (j.error) {
+          setCardState(id, "error", j.error);
+          document.getElementById(`meta-${id}`).textContent = "error";
+        } else {
+          setCardState(id, "ok", j);
+          document.getElementById(`num-${id}`).textContent = `${j.rows.length} rows`;
+          document.getElementById(`meta-${id}`).textContent = `${j.rows.length} rows · ${Math.round(performance.now()-t0)}ms`;
+        }
+      } catch (e) {
+        setCardState(id, "error", e.toString());
+      }
+    }
+
+    async function refreshAll() {
+      const btn = document.getElementById("refresh-all-btn");
+      btn.disabled = true;
+      for (const s of SECTIONS) {
+        await loadSection(s.id);
+      }
+      btn.disabled = false;
+      toast("Refreshed all sections", "ok");
+    }
+
+    document.getElementById("container-sel").addEventListener("change", () => {
+      const c = document.getElementById("container-sel").value;
+      const u = new URL(window.location.href);
+      u.searchParams.set("container", c);
+      window.location.href = u.toString();
+    });
+    document.getElementById("sample-btn").addEventListener("click", snapshotNow);
+    document.getElementById("refresh-all-btn").addEventListener("click", refreshAll);
+    document.getElementById("theme-btn").addEventListener("click", () => {
+      const t = document.documentElement.dataset.theme;
+      const next = t === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      document.getElementById("theme-btn").textContent = next === "dark" ? "☀️" : "🌙";
+      try { localStorage.setItem("theme", next); } catch(e) {}
+    });
+    (function(){
+      let t = "dark";
+      try { t = localStorage.getItem("theme") || t; } catch(e) {}
+      document.documentElement.dataset.theme = t;
+      document.getElementById("theme-btn").textContent = t === "dark" ? "☀️" : "🌙";
+    })();
+
+    loadSections();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

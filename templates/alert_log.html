@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alert Log · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-accent); -webkit-background-clip: text;
+                          background-clip: text; color: transparent;
+                          text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                               border: 1px solid var(--border); border-radius: 6px;
+                               padding: .4rem .6rem; cursor: pointer; font-size: 1rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .group label { display: block; font-size: .85rem; color: var(--fg-dim);
+                             margin: .3rem 0 .25rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .4rem .5rem; font-size: .92rem;
+    }
+    .sidebar .nav-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                         color: var(--fg); text-decoration: none; font-size: .9rem;
+                         border: 1px solid transparent; }
+    .sidebar .nav-link:hover { background: var(--bg-2); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                                 border-color: var(--accent-2); color: var(--accent); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                gap: .8rem; margin: .2rem 0 .4rem; }
+    .kpi { background: var(--bg-3); border: 1px solid var(--border-soft);
+           border-radius: 10px; padding: .8rem 1rem; display: flex;
+           flex-direction: column; gap: .35rem; }
+    .kpi-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em;
+                 color: var(--fg-mute); }
+    .kpi-num { font-size: 1.8rem; font-weight: 600; color: var(--fg);
+               font-variant-numeric: tabular-nums; }
+    .kpi-sub { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .kpi-foot { display: flex; justify-content: space-between; gap: .5rem;
+                font-size: .78rem; color: var(--fg-mute); flex-wrap: wrap; }
+    .kpi.bad .kpi-num { color: var(--bad); }
+    .kpi.warn .kpi-num { color: var(--warn); }
+
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .18; pointer-events: none; }
+    .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem;
+                 position: relative; z-index: 1; flex-wrap: wrap; }
+    .card-head h2 { margin: 0; font-size: 1.1rem; }
+    .card-head .sub { color: var(--fg-mute); font-size: .85rem; }
+    .card-head .right { margin-left: auto; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+    .card-body { position: relative; z-index: 1; }
+
+    .btn { display: inline-flex; align-items: center; gap: .35rem;
+           padding: .45rem .75rem; border: 1px solid var(--border);
+           background: var(--bg-1); color: var(--fg);
+           border-radius: 7px; cursor: pointer; font-size: .9rem; font-weight: 500;
+           transition: border-color .15s, background .15s, transform .12s; text-decoration: none; }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:active { transform: scale(.98); }
+    .btn.primary { background: var(--grad-accent); color: white; border: none; font-weight: 600;
+                   box-shadow: 0 4px 12px var(--accent-glow); }
+    .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .btn.small { padding: .25rem .55rem; font-size: .82rem; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+    .filter-input, .model-select { background: var(--bg-1); color: var(--fg);
+                                    border: 1px solid var(--border); border-radius: 6px;
+                                    padding: .35rem .55rem; font-size: .85rem; }
+    .filter-input:focus, .model-select:focus { outline: none; border-color: var(--accent); }
+    .model-select { min-width: 180px; }
+
+    .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px;
+            font-size: .75rem; font-weight: 600; letter-spacing: .03em; }
+    .pill.mute { background: var(--bg-2); color: var(--fg-mute); border: 1px solid var(--border); }
+    .pill.ok   { background: color-mix(in srgb, var(--good) 16%, transparent);
+                 color: var(--good); border: 1px solid var(--good); }
+    .pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent);
+                 color: var(--warn); border: 1px solid var(--warn); }
+    .pill.bad  { background: color-mix(in srgb, var(--bad) 16%, transparent);
+                 color: var(--bad); border: 1px solid var(--bad); }
+
+    .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .table th, .table td { padding: .55rem .7rem; text-align: left;
+                            border-bottom: 1px solid var(--border-soft); }
+    .table th { background: var(--bg-2); color: var(--fg-dim);
+                font-weight: 600; font-size: .78rem;
+                text-transform: uppercase; letter-spacing: .06em; }
+    .table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+    .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .table td.err { color: var(--bad); }
+    .table-wrap { max-height: 60vh; overflow: auto;
+                  border: 1px solid var(--border-soft); border-radius: 8px; }
+
+    .err-banner { background: color-mix(in srgb, var(--warn) 14%, transparent);
+                  border: 1px solid var(--warn); color: var(--warn);
+                  border-radius: 6px; padding: .55rem .8rem; margin-bottom: .8rem;
+                  font-size: .9rem; white-space: pre-wrap; }
+    .err-banner.bad { background: color-mix(in srgb, var(--bad) 14%, transparent);
+                       border-color: var(--bad); color: var(--bad); }
+    .empty-banner { color: var(--fg-mute); font-style: italic;
+                    padding: 1rem; text-align: center; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    pre.ai-output { background: var(--bg-0); color: var(--fg); border: 1px solid var(--border);
+                    border-radius: 8px; padding: 1rem; overflow: auto;
+                    max-height: 60vh; font-family: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+                    font-size: .85rem; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; }
+    details.help { background: var(--bg-1); border: 1px solid var(--border);
+                   border-radius: 6px; padding: .5rem .9rem; margin-top: .6rem; }
+    details.help summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
+    details.help pre { background: var(--bg-0); border: 1px solid var(--border);
+                       border-radius: 4px; padding: .6rem; font-size: .75rem;
+                       line-height: 1.5; color: var(--fg); max-height: 360px; overflow: auto; }
+
+    .spinner { display: inline-block; width: 1rem; height: 1rem;
+               border: 2px solid var(--border); border-top-color: var(--accent);
+               border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    code { font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace; }
+    a.trace-link { color: var(--accent); text-decoration: none; font-size: .8rem; }
+    a.trace-link:hover { text-decoration: underline; }
+  </style>
+  <link rel="stylesheet" href="/static/glass.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🚨 Alert Log · Oracle 23ai Monitor</span>
+    <span class="crumbs">
+      <a href="/?container={{ container }}">Dashboard</a> ·
+      <span style="color: var(--fg);">/alert_log</span>
+    </span>
+    <span class="spacer"></span>
+    <label style="font-size:.85rem;color:var(--fg-dim);">Container</label>
+    <select id="container-picker" onchange="onContainerChange(this.value)">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.display_name }} ({{ c.id }})</option>
+      {% endfor %}
+    </select>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme">☀️</button>
+    <button class="icon-btn" onclick="loadAll()" title="Refresh">↻</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="group">
+        <h3>About</h3>
+        <div style="font-size:.85rem; color:var(--fg-dim); line-height:1.5;">
+          Parses the Oracle alert log inside the container
+          (<code>/opt/oracle/diag/rdbms/&lt;db&gt;/&lt;SID&gt;/alert/log.xml</code>),
+          surfaces <code>ORA-NNNNN</code> codes and <code>INCIDENT_ERROR</code>
+          entries, and ships the summary to a local LLM (Ollama) for triage.
+        </div>
+      </div>
+      <div class="group">
+        <h3>Other pages</h3>
+        <a class="nav-link" href="/?container={{ container }}">📊 Dashboard</a>
+        <a class="nav-link" href="/server_health?container={{ container }}">🩺 Server Health</a>
+        <a class="nav-link" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+        <a class="nav-link" href="/alerts?container={{ container }}">🚨 Alerts</a>
+        <a class="nav-link" href="/storage?container={{ container }}">💾 Storage</a>
+        <a class="nav-link" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link active" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+        <a class="nav-link" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+        <a class="nav-link" href="/awr?container={{ container }}" style="color:#fb923c;">🧪 AWR Analyzer</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Action bar -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🎛️ Actions</h2>
+          <span class="sub">— refresh summary, download the alert log XML, or ask the LLM to diagnose.</span>
+          <span class="right">
+            <label style="font-size:.85rem;color:var(--fg-dim);">Model</label>
+            <select id="model-picker" class="model-select" title="LLM model">
+              <option>loading…</option>
+            </select>
+            <button class="btn" onclick="loadAll()" title="Refresh summary">🔄 Refresh</button>
+            <a class="btn" id="download-btn" href="/api/alert_log/download?container={{ container }}" title="Download alert log XML">⬇ Download Alert Log</a>
+            <button class="btn primary" id="ai-btn" onclick="runAiAnalyze()">🤖 AI Analyze</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="action-err"></div>
+          <div style="font-size:.85rem; color:var(--fg-dim);">
+            Container <strong>{{ container }}</strong> · alert path <code id="alert-path-display">—</code>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPIs -->
+      <section class="kpi-grid" id="kpi-grid">
+        <div class="kpi"><div class="kpi-title">Total messages</div><div class="kpi-num" id="kpi-total">—</div><div class="kpi-foot"><span id="kpi-range">—</span></div></div>
+        <div class="kpi warn"><div class="kpi-title">Errors</div><div class="kpi-num" id="kpi-errors">—</div><div class="kpi-foot"><span id="kpi-error-share">—</span></div></div>
+        <div class="kpi bad"><div class="kpi-title">ORA codes distinct</div><div class="kpi-num" id="kpi-ora-distinct">—</div><div class="kpi-foot"><span id="kpi-ora-top">—</span></div></div>
+        <div class="kpi bad"><div class="kpi-title">Incidents</div><div class="kpi-num" id="kpi-incidents">—</div><div class="kpi-foot"><span id="kpi-incident-foot">—</span></div></div>
+      </section>
+
+      <!-- ORA bar chart -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📊 Errors by ORA code</h2>
+          <span class="sub">— top ORA-NNNNN counts (descending)</span>
+        </div>
+        <div class="card-body">
+          <div id="ora-err"></div>
+          <div id="ora-chart" style="min-height: 320px;"></div>
+        </div>
+      </section>
+
+      <!-- Incidents table -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🔥 Incidents (most recent 50)</h2>
+          <span class="sub">— <code>type='INCIDENT_ERROR'</code> entries (newest first)</span>
+          <span class="right">
+            <input id="filter-incidents" class="filter-input" placeholder="Filter by message / incident_id…" />
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="incidents-err"></div>
+          <div class="table-wrap">
+            <table class="table" id="incidents-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Incident ID</th>
+                  <th class="num">Level</th>
+                  <th>Message</th>
+                  <th>.trc file</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI Analysis -->
+      <section class="card" id="ai-card" style="display:none;">
+        <div class="card-head">
+          <h2>🤖 AI Analysis</h2>
+          <span class="sub" id="ai-sub">—</span>
+        </div>
+        <div class="card-body">
+          <div id="ai-err"></div>
+          <pre class="ai-output" id="ai-output"></pre>
+        </div>
+      </section>
+
+      <!-- Raw XML -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📄 Raw alert log</h2>
+          <span class="sub">— XML, last 512 KB by default. Use Download for the full file.</span>
+          <span class="right">
+            <input id="raw-tail-kb" type="number" value="512" min="64" max="10240" class="filter-input" style="width:90px;" />
+            <label style="font-size:.85rem;color:var(--fg-dim);display:flex;align-items:center;gap:.3rem;">
+              <input type="checkbox" id="raw-error-only" /> errors only
+            </label>
+            <button class="btn small" onclick="loadRaw()">↻ Refresh raw</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="raw-err"></div>
+          <details class="help">
+            <summary>Show raw XML <span id="raw-meta" style="color:var(--fg-mute);"></span></summary>
+            <pre id="raw-content">loading…</pre>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const CTX = { container: "{{ container }}", model: "{{ default_model }}" };
+    CTX.summary = null;
+
+    function onContainerChange(v) { location.href = "/alert_log?container=" + encodeURIComponent(v); }
+    function esc(s) {
+      return (s == null ? "" : String(s))
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function numOr0(s) { const n = Number(s); return Number.isFinite(n) ? n : 0; }
+    function fmtInt(n) { return numOr0(n).toLocaleString(); }
+    function getCss(varName) {
+      return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    }
+    async function fetchJSON(url, opts) {
+      const r = await fetch(url, opts);
+      return await r.json();
+    }
+    function renderErrBanner(id, msg, isBad) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (msg) el.innerHTML = `<div class="err-banner ${isBad ? "bad" : ""}">${esc(msg)}</div>`;
+      else el.innerHTML = "";
+    }
+
+    function renderKpis(s) {
+      const total = numOr0(s.total_msgs);
+      const errors = numOr0(s.error_count);
+      const oraCount = Object.keys(s.ora_counts || {}).length;
+      const incCount = numOr0(s.incident_count);
+      const incTotal = numOr0(s.incidents_total != null ? s.incidents_total : incCount);
+
+      document.getElementById("kpi-total").textContent = fmtInt(total);
+      document.getElementById("kpi-range").textContent =
+        (s.first_ts || "—") + "  →  " + (s.last_ts || "—");
+
+      document.getElementById("kpi-errors").textContent = fmtInt(errors);
+      document.getElementById("kpi-error-share").textContent =
+        total ? `${((errors / total) * 100).toFixed(1)}% of total` : "—";
+
+      document.getElementById("kpi-ora-distinct").textContent = fmtInt(oraCount);
+      const oraTop = Object.entries(s.ora_counts || {}).slice(0, 1)[0];
+      document.getElementById("kpi-ora-top").textContent =
+        oraTop ? `top: ${oraTop[0]} (${oraTop[1]})` : "—";
+
+      document.getElementById("kpi-incidents").textContent = fmtInt(incCount);
+      document.getElementById("kpi-incident-foot").textContent =
+        incTotal > incCount ? `showing ${incCount} of ${incTotal}` : "—";
+
+      const ap = s.alert_path || "";
+      const pathEl = document.getElementById("alert-path-display");
+      if (pathEl) pathEl.textContent = ap || "—";
+    }
+
+    function renderOraChart(s) {
+      const el = document.getElementById("ora-chart");
+      const entries = Object.entries(s.ora_counts || {});
+      if (!entries.length) {
+        el.innerHTML = `<div class="empty-banner">No ORA errors found.</div>`;
+        return;
+      }
+      const labels = entries.map(([k]) => k);
+      const values = entries.map(([, v]) => v);
+      const isLight = document.documentElement.dataset.theme === "light";
+      const fg = isLight ? "#1f2328" : "#e6edf3";
+      const accent = getCss("--accent") || "#58a6ff";
+      const bad = getCss("--bad") || "#f85149";
+      const data = [{
+        type: "bar",
+        x: labels,
+        y: values,
+        marker: { color: bad },
+        hovertemplate: "<b>%{x}</b><br>count: %{y}<extra></extra>",
+      }];
+      const layout = {
+        paper_bgcolor: "rgba(0,0,0,0)",
+        plot_bgcolor: "rgba(0,0,0,0)",
+        font: { color: fg },
+        height: 320,
+        margin: { l: 40, r: 20, t: 20, b: 60 },
+        xaxis: { title: "ORA code", tickangle: -30 },
+        yaxis: { title: "count", rangemode: "tozero" },
+      };
+      Plotly.newPlot(el, data, layout, { displayModeBar: false, responsive: true });
+    }
+
+    function renderIncidents(s) {
+      const tbody = document.querySelector("#incidents-table tbody");
+      tbody.innerHTML = "";
+      const rows = (s.incidents || []).slice();
+      const term = (document.getElementById("filter-incidents").value || "").trim().toLowerCase();
+      const filtered = term
+        ? rows.filter(r =>
+            String(r.txt || "").toLowerCase().includes(term) ||
+            String(r.incident_id || "").toLowerCase().includes(term) ||
+            String(r.trc_file || "").toLowerCase().includes(term))
+        : rows;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-banner">No incidents recorded. ✅</td></tr>`;
+        return;
+      }
+      for (const r of filtered) {
+        const tr = document.createElement("tr");
+        const trc = r.trc_file || "";
+        const basename = trc ? trc.split("/").pop() : "";
+        const trcCell = trc
+          ? `<a class="trace-link" href="/api/alert_log/trace?container=${encodeURIComponent(CTX.container)}&file=${encodeURIComponent(basename)}" target="_blank" rel="noopener">📎 ${esc(basename)}</a>`
+          : `<span style="color:var(--fg-mute);">—</span>`;
+        tr.innerHTML = `
+          <td>${esc(r.time || "")}</td>
+          <td><code>${esc(r.incident_id || "")}</code></td>
+          <td class="num"><span class="pill ${numOr0(r.level) >= 16 ? "bad" : "warn"}">${fmtInt(r.level)}</span></td>
+          <td><code style="font-size:.78rem;">${esc((r.txt || "").slice(0, 400))}${(r.txt || "").length > 400 ? "…" : ""}</code></td>
+          <td>${trcCell}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadSummary() {
+      renderErrBanner("action-err", null);
+      renderErrBanner("incidents-err", null);
+      const r = await fetchJSON(`/api/alert_log/summary?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("action-err", r.error, true); }
+      CTX.summary = r;
+      renderKpis(r);
+      renderOraChart(r);
+      renderIncidents(r);
+    }
+
+    async function loadRaw() {
+      renderErrBanner("raw-err", null);
+      const tail_kb = numOr0(document.getElementById("raw-tail-kb").value) || 512;
+      const errorOnly = !!document.getElementById("raw-error-only").checked;
+      const r = await fetchJSON(`/api/alert_log/raw?container=${encodeURIComponent(CTX.container)}&tail_kb=${tail_kb}&error_only=${errorOnly}`);
+      if (r.error) { renderErrBanner("raw-err", r.error, true); }
+      const c = r.content || "(empty)";
+      document.getElementById("raw-content").textContent = c;
+      const sizeKB = (numOr0(r.size) / 1024).toFixed(1);
+      document.getElementById("raw-meta").textContent =
+        `— ${sizeKB} KB total, tail ${fmtInt(r.tail_kb)} KB${r.truncated ? " (truncated)" : ""}${r.error_only ? ", errors only" : ""}`;
+    }
+
+    async function loadModels() {
+      try {
+        const r = await fetchJSON(`/api/alert_log/models`);
+        const sel = document.getElementById("model-picker");
+        sel.innerHTML = "";
+        const models = r.models || [];
+        const def = r.default || CTX.model;
+        // Put default first.
+        models.sort((a, b) => {
+          const ax = a.name === def ? 0 : 1;
+          const bx = b.name === def ? 0 : 1;
+          return ax - bx || String(a.name).localeCompare(String(b.name));
+        });
+        for (const m of models) {
+          const opt = document.createElement("option");
+          opt.value = m.name;
+          opt.textContent = m.name + (m.name === def ? "  (default)" : "");
+          if (m.name === def) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      } catch (exc) {
+        const sel = document.getElementById("model-picker");
+        sel.innerHTML = "";
+        const opt = document.createElement("option");
+        opt.value = CTX.model;
+        opt.textContent = CTX.model;
+        sel.appendChild(opt);
+      }
+    }
+
+    async function runAiAnalyze() {
+      const btn = document.getElementById("ai-btn");
+      btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.innerHTML = `<span class="spinner"></span> Analyzing…`;
+      renderErrBanner("ai-err", null);
+      const card = document.getElementById("ai-card");
+      card.style.display = "block";
+      document.getElementById("ai-output").textContent = "Calling Ollama… (can take up to ~2 minutes)";
+      const model = document.getElementById("model-picker").value || CTX.model;
+      try {
+        const r = await fetchJSON(`/api/alert_log/analyze?container=${encodeURIComponent(CTX.container)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model }),
+        });
+        if (r.error) {
+          renderErrBanner("ai-err", r.error, false);
+          document.getElementById("ai-output").textContent = r.analysis || "(no analysis)";
+        } else {
+          document.getElementById("ai-output").textContent = r.analysis || "(empty analysis)";
+        }
+        const ts = r.generated_at || "";
+        const m = r.model || model;
+        const n = numOr0(r.incidents_analyzed);
+        document.getElementById("ai-sub").textContent =
+          `— model: ${m} · analyzed ${n} incidents · ${ts}`;
+      } catch (exc) {
+        renderErrBanner("ai-err", String(exc), true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function loadAll() {
+      await loadSummary();
+      // raw is loaded lazily on user request; just refresh model list quietly.
+    }
+
+    // ---------- Filter wiring ----------
+    document.getElementById("filter-incidents").addEventListener("input", () => {
+      if (CTX.summary) renderIncidents(CTX.summary);
+    });
+
+    // ---------- Theme ----------
+    (function () {
+      const saved = localStorage.getItem("om-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+      const btn = document.getElementById("theme-toggle");
+      btn.textContent = document.documentElement.dataset.theme === "light" ? "🌙" : "☀️";
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        document.documentElement.dataset.theme = cur;
+        localStorage.setItem("om-theme", cur);
+        btn.textContent = cur === "light" ? "🌙" : "☀️";
+        if (CTX.summary) renderOraChart(CTX.summary);
+      });
+    })();
+
+    // ---------- Boot ----------
+    (async function () {
+      await loadModels();
+      await loadSummary();
+    })();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

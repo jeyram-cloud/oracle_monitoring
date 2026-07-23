@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Blocking Sessions · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="stylesheet" href="/static/chatbot/widget.css">
+  <style>
+    :root {
+      --bg:#0d1117; --bg-soft:#161b22; --bg-elev:#1c2128;
+      --fg:#e6edf3; --fg-dim:#8b949e; --fg-mute:#6e7681;
+      --accent:#58a6ff; --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --border:#30363d; --border-soft:#21262d;
+      --b-blocker:#f85149; --b-waiter:#d29922; --b-chain:#58a6ff; --b-muted:#6e7681;
+    }
+    [data-theme="light"] {
+      --bg:#ffffff; --bg-soft:#f6f8fa; --bg-elev:#f0f3f6;
+      --fg:#1f2328; --fg-dim:#59636e; --fg-mute:#818b98;
+      --accent:#0969da; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --border:#d0d7de; --border-soft:#e6eaef;
+      --b-blocker:#cf222e; --b-waiter:#9a6700; --b-chain:#0969da; --b-muted:#818b98;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; background:var(--bg); color:var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: grid; grid-template-columns: 280px 1fr;
+           grid-template-rows: auto 1fr; min-height: 100vh; }
+    .topbar { grid-column: 1 / -1; display:flex; align-items:center; gap:.6rem; padding:.6rem 1rem;
+              background:var(--bg-soft); border-bottom: 1px solid var(--border);
+              position: sticky; top: 0; z-index: 50; }
+    .topbar .logo { font-weight: 700; color: var(--fg); }
+    .topbar .crumbs { color: var(--fg-dim); font-size: .9rem; margin-left: 1rem; }
+    .topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    .topbar .spacer { flex: 1; }
+    .topbar select, .topbar button, .topbar input { background: var(--bg-elev); color: var(--fg);
+                                                   border: 1px solid var(--border); border-radius: 6px;
+                                                   padding: .35rem .6rem; font-size: .9rem; cursor: pointer; }
+    .topbar input { cursor: text; }
+    .topbar button:hover { background: var(--bg-soft); }
+    .topbar .theme { font-size: 1rem; }
+
+    .sidebar { background: var(--bg-soft);
+               border-right: 1px solid var(--border); padding: 1rem;
+               height: calc(100vh - 56px); overflow-y: auto; position: sticky; top: 56px; }
+    .sidebar h3 { margin: 0 0 .5rem 0; color: var(--fg-dim); font-size: .75rem;
+                  text-transform: uppercase; letter-spacing: .05em; }
+    .sidebar .group { margin-bottom: 1.2rem; }
+    .sidebar .item { display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
+                     border-radius: 6px; cursor: pointer; color: var(--fg);
+                     font-size: .9rem; transition: background .12s; }
+    .sidebar .item:hover { background: var(--bg-elev); }
+    .sidebar .item.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                            border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-mute);
+                          flex-shrink: 0; }
+    .sidebar .item .dot.ok    { background: var(--good); }
+    .sidebar .item .dot.warn  { background: var(--warn); }
+    .sidebar .item .dot.bad   { background: var(--bad); }
+    .sidebar .item .label { flex: 1; }
+    .sidebar .item .count { color: var(--fg-mute); font-size: .75rem; }
+    .sidebar .item .sub  { color: var(--fg-mute); font-size: .7rem; display: block;
+                           margin-left: 1.3rem; margin-top: 0.1rem; }
+    .sidebar .nav-link { display:flex; align-items:center; gap:.5rem; padding:.5rem .55rem;
+                          border-radius: 6px; color: var(--fg); text-decoration: none;
+                          font-size: .9rem; }
+    .sidebar .nav-link:hover { background: var(--bg-elev); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                                border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .nav-link .ico { width: 18px; text-align: center; }
+
+    .main { flex: 1; padding: 1rem 1.4rem; min-width: 0; }
+    .main h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
+    .main .sub { color: var(--fg-dim); font-size: .9rem; margin-bottom: 1rem; }
+
+    .summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem;
+                     margin-bottom: 1rem; }
+    .summary-strip .card { background: var(--bg-soft); border: 1px solid var(--border);
+                           border-radius: 10px; padding: .8rem 1rem; }
+    .summary-strip .card .label { color: var(--fg-dim); font-size: .75rem;
+                                  text-transform: uppercase; letter-spacing: .04em; }
+    .summary-strip .card .value { font-size: 1.8rem; font-weight: 700; margin-top: .15rem; }
+    .summary-strip .card .value.bad  { color: var(--bad); }
+    .summary-strip .card .value.warn { color: var(--warn); }
+    .summary-strip .card .value.good { color: var(--good); }
+
+    .card { background: var(--bg-soft); border: 1px solid var(--border);
+            border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem; }
+    .card h2 { margin: 0 0 .8rem 0; font-size: 1.05rem; display: flex;
+               align-items: center; gap: .5rem; }
+    .card h2 .badge { font-size: .65rem; background: var(--bg-elev); color: var(--fg-dim);
+                       padding: .1rem .4rem; border-radius: 4px;
+                       text-transform: uppercase; letter-spacing: .04em; }
+    .card .row-actions { margin-left: auto; display: flex; gap: .35rem; }
+    .card .row-actions button { background: var(--bg-elev); color: var(--fg);
+                                border: 1px solid var(--border); border-radius: 6px;
+                                padding: .25rem .5rem; font-size: .8rem; cursor: pointer; }
+    .card .row-actions button:hover { background: var(--bg); }
+    .card .row-actions button.danger { color: var(--bad); border-color: var(--bad); }
+    .card .empty { color: var(--fg-mute); font-style: italic; padding: 1rem; text-align: center; }
+    .card .meta { color: var(--fg-mute); font-size: .75rem; margin-bottom: .6rem; }
+
+    table.dt { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    table.dt th, table.dt td { padding: .35rem .55rem; border-bottom: 1px solid var(--border-soft);
+                               text-align: left; vertical-align: top; }
+    table.dt th { color: var(--fg-dim); font-weight: 600; background: var(--bg-elev);
+                  position: sticky; top: 0; cursor: pointer; user-select: none; }
+    table.dt tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .scroll-x { overflow-x: auto; max-height: 480px; overflow-y: auto; border: 1px solid var(--border-soft);
+                border-radius: 6px; }
+    .pill { display: inline-block; padding: 0 .4rem; border-radius: 10px; font-size: .75rem;
+            font-weight: 600; }
+    .pill.blocker { background: color-mix(in srgb, var(--b-blocker) 22%, transparent);
+                    color: var(--b-blocker); }
+    .pill.waiter  { background: color-mix(in srgb, var(--b-waiter) 22%, transparent);
+                    color: var(--b-waiter); }
+    .pill.idle    { background: color-mix(in srgb, var(--good) 22%, transparent);
+                    color: var(--good); }
+    .pill.chain   { background: color-mix(in srgb, var(--b-chain) 22%, transparent);
+                    color: var(--b-chain); }
+    .pill.warn    { background: color-mix(in srgb, var(--warn) 22%, transparent);
+                    color: var(--warn); }
+    .sql-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem;
+                color: var(--fg-dim); max-width: 460px; max-height: 4.2em; overflow: auto;
+                background: var(--bg-elev); padding: .25rem .35rem; border-radius: 4px; }
+    .chart { width: 100%; height: 360px; }
+
+    .kill-btn { background: color-mix(in srgb, var(--bad) 18%, transparent);
+                color: var(--bad); border: 1px solid var(--bad); border-radius: 6px;
+                padding: .15rem .45rem; font-size: .75rem; cursor: pointer; }
+    .kill-btn:hover { background: var(--bad); color: white; }
+    .kill-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .toast { position: fixed; right: 1rem; bottom: 1rem; background: var(--bg-elev);
+             color: var(--fg); border: 1px solid var(--border); border-radius: 8px;
+             padding: .6rem 1rem; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.4);
+             opacity: 0; transition: opacity .25s, transform .25s;
+             transform: translateY(8px); pointer-events: none; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok  { border-color: var(--good); }
+    .toast.err { border-color: var(--bad); }
+
+    .tree { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem;
+            line-height: 1.5; max-height: 480px; overflow: auto; }
+    .tree .node { padding: .15rem .35rem; border-radius: 4px; }
+    .tree .node.blocker { color: var(--b-blocker); }
+    .tree .node.waiter  { color: var(--b-waiter); }
+    .tree .node.indent  { color: var(--fg-mute); }
+    .tree .arrow { color: var(--b-muted); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🧱 Blocking Sessions</span>
+    <span class="crumbs">/ <a href="/">Dashboard</a> / Blocking</span>
+    <span class="spacer"></span>
+    <label style="color:var(--fg-dim);font-size:.8rem">Container</label>
+    <select id="container-sel">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>
+          {{ c.display_name }}{% if c.docker_name %} ({{ c.docker_name }}){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <label style="color:var(--fg-dim);font-size:.8rem;margin-left:.4rem">Auto-refresh</label>
+    <select id="refresh-sel">
+      <option value="0">Off</option>
+      <option value="10" selected>10s</option>
+      <option value="30">30s</option>
+      <option value="60">60s</option>
+    </select>
+    <button id="refresh-btn" title="Refresh now">🔄</button>
+    <button id="theme-btn" class="theme" title="Toggle theme">☀️</button>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Reports</h3>
+    <div class="group" id="scripts">
+      <div class="item active" data-target="card-snapshot">
+        <span class="dot bad"></span>
+        <span class="label">Blocked Sessions Report</span>
+      </div>
+      <div class="item" data-target="card-ash">
+        <span class="dot warn"></span>
+        <span class="label">Top Blockers (ASH/AWR)</span>
+      </div>
+      <div class="item" data-target="card-by-state">
+        <span class="dot"></span>
+        <span class="label">By State (chart)</span>
+      </div>
+      <div class="item" data-target="card-by-machine">
+        <span class="dot"></span>
+        <span class="label">By Machine (chart)</span>
+      </div>
+      <div class="item" data-target="card-by-module">
+        <span class="dot"></span>
+        <span class="label">By Module (chart)</span>
+      </div>
+      <div class="item" data-target="card-by-sid">
+        <span class="dot"></span>
+        <span class="label">By SID (chart)</span>
+      </div>
+      <div class="item" data-target="card-tree">
+        <span class="dot"></span>
+        <span class="label">Blocker → Waiter Tree</span>
+      </div>
+    </div>
+
+    <h3>Locks</h3>
+    <div class="group" id="locks-group">
+      <div class="item" data-target="card-locks">
+        <span class="dot warn"></span>
+        <span class="label">Locks Summary</span>
+      </div>
+      <div class="item" data-target="card-locks-mon">
+        <span class="dot"></span>
+        <span class="label">Locks Monitor</span>
+      </div>
+      <div class="item" data-target="card-wait-chains">
+        <span class="dot bad"></span>
+        <span class="label">Wait Chains</span>
+      </div>
+    </div>
+
+    <h3>Navigation</h3>
+    <a class="nav-link" href="/"><span class="ico">📊</span> Dashboard</a>
+    <a class="nav-link" href="/alerts"><span class="ico">🚨</span> Alerts</a>
+    <a class="nav-link" href="/alerts/ts"><span class="ico">📦</span> Tablespace Alerts</a>
+    <a class="nav-link" href="/storage"><span class="ico">💾</span> Storage</a>
+    <a class="nav-link" href="/partitions"><span class="ico">🧩</span> Partitions</a>
+    <a class="nav-link" href="/alert_log"><span class="ico">🚨</span> Alert Log</a>
+    <a class="nav-link active" href="/blocking"><span class="ico">🧱</span> Blocking</a>
+    <a class="nav-link" href="/server_health"><span class="ico">🩺</span> Server Health</a>
+    <a class="nav-link" href="/sql/console"><span class="ico">⌨️</span> SQL Console</a>
+    <a class="nav-link" href="/chat"><span class="ico">🤖</span> AI Assistant</a>
+  </aside>
+
+  <section class="main">
+    <h1>Blocking Sessions</h1>
+    <div class="sub">
+      Container: <strong id="hdr-container">{{ container }}</strong>
+    </div>
+
+    <div class="summary-strip">
+      <div class="card"><div class="label">Blockers</div>
+        <div class="value bad" id="sum-blockers">–</div></div>
+      <div class="card"><div class="label">Waiters Blocked</div>
+        <div class="value warn" id="sum-waiters">–</div></div>
+      <div class="card"><div class="label">Longest Wait (s)</div>
+        <div class="value" id="sum-longest">–</div></div>
+      <div class="card"><div class="label">Distinct Machines</div>
+        <div class="value good" id="sum-machines">–</div></div>
+    </div>
+
+    <div class="card" id="card-snapshot">
+      <h2>🧱 Blocked Sessions Report
+        <span class="row-actions">
+          <button id="snap-csv">⤓ CSV</button>
+          <button id="snap-refresh">🔄</button>
+        </span>
+      </h2>
+      <div class="meta" id="snap-meta">Loading…</div>
+      <div id="snap-body"><div class="empty">No active blocking chains on this container.</div></div>
+    </div>
+
+    <div class="card" id="card-ash">
+      <h2>📈 Top Session Blockers (ASH/AWR snapshot)
+        <span class="row-actions"><button id="ash-refresh">🔄</button></span>
+      </h2>
+      <div class="meta" id="ash-meta">Loading…</div>
+      <div id="ash-body"><div class="empty">No data.</div></div>
+    </div>
+
+    <div class="card" id="card-by-state">
+      <h2>📊 Blockers by State
+        <span class="row-actions"><button data-dim="state">🔄</button></span>
+      </h2>
+      <div class="meta" id="state-meta">Loading…</div>
+      <div class="chart" id="chart-state"></div>
+    </div>
+
+    <div class="card" id="card-by-machine">
+      <h2>📊 Blockers by Machine
+        <span class="row-actions"><button data-dim="machine">🔄</button></span>
+      </h2>
+      <div class="meta" id="machine-meta">Loading…</div>
+      <div class="chart" id="chart-machine"></div>
+    </div>
+
+    <div class="card" id="card-by-module">
+      <h2>📊 Blockers by Module
+        <span class="row-actions"><button data-dim="module">🔄</button></span>
+      </h2>
+      <div class="meta" id="module-meta">Loading…</div>
+      <div class="chart" id="chart-module"></div>
+    </div>
+
+    <div class="card" id="card-by-sid">
+      <h2>📊 Blockers by SID
+        <span class="row-actions"><button data-dim="sid">🔄</button></span>
+      </h2>
+      <div class="meta" id="sid-meta">Loading…</div>
+      <div class="chart" id="chart-sid"></div>
+    </div>
+
+    <div class="card" id="card-tree">
+      <h2>🌲 Blocker → Waiter Hierarchy
+        <span class="badge">v$session · live</span>
+        <span class="row-actions"><button id="tree-refresh">🔄</button></span>
+      </h2>
+      <div class="meta" id="tree-meta">Loading…</div>
+      <div id="tree-body"><div class="empty">No data.</div></div>
+    </div>
+
+    <div class="card" id="card-locks">
+      <h2>🔒 Locks Summary & Details
+        <span class="row-actions">
+          <button id="locks-csv">⤓ CSV</button>
+          <button id="locks-refresh">🔄</button>
+        </span>
+      </h2>
+      <div class="meta" id="locks-meta">Loading…</div>
+      <div id="locks-body"><div class="empty">No active locks.</div></div>
+    </div>
+
+    <div class="card" id="card-locks-mon">
+      <h2>📡 Locks Monitor (sampled)
+        <span class="row-actions">
+          <label class="inline-toggle">sleep (s)
+            <input id="locks-mon-sleep" type="number" min="1" max="60" value="2" style="width:60px">
+          </label>
+          <label class="inline-toggle">iterations
+            <input id="locks-mon-iter" type="number" min="1" max="10" value="3" style="width:50px">
+          </label>
+          <button id="locks-mon-refresh">🔄</button>
+        </span>
+      </h2>
+      <div class="meta" id="locks-mon-meta">Loading…</div>
+      <div id="locks-mon-body"><div class="empty">No lock activity captured.</div></div>
+    </div>
+
+    <div class="card" id="card-wait-chains">
+      <h2>⛓️ Wait Chains
+        <span class="row-actions"><button id="chains-refresh">🔄</button></span>
+      </h2>
+      <div class="meta" id="chains-meta">Loading…</div>
+      <pre id="chains-body" class="mono-pre">No active wait chains.</pre>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (function() {
+    const $ = (id) => document.getElementById(id);
+    const containerSel = $("container-sel");
+    const refreshSel  = $("refresh-sel");
+    const active = () => containerSel.value;
+
+    const toast = (msg, kind) => {
+      const t = $("toast");
+      t.textContent = msg; t.className = "toast show " + (kind || "");
+      setTimeout(() => t.className = "toast " + (kind || ""), 2400);
+    };
+
+    // Theme
+    const themeBtn = $("theme-btn");
+    const savedTheme = localStorage.getItem("monitor-theme") || "dark";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+    themeBtn.textContent = savedTheme === "dark" ? "☀️" : "🌙";
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("monitor-theme", next);
+      themeBtn.textContent = next === "dark" ? "☀️" : "🌙";
+      redimCharts();
+    };
+
+    // Sidebar smooth scroll
+    document.querySelectorAll(".sidebar .item").forEach(el => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".sidebar .item").forEach(x => x.classList.remove("active"));
+        el.classList.add("active");
+        const t = document.getElementById(el.dataset.target);
+        if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    // Container change
+    containerSel.addEventListener("change", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("container", active());
+      window.location.href = url.toString();
+    });
+
+    // CSV download
+    $("snap-csv").onclick = () => {
+      if (!window.__lastSnap || !window.__lastSnap.length) { toast("Nothing to export", ""); return; }
+      const cols = Object.keys(window.__lastSnap[0]);
+      const esc = v => v == null ? "" : String(v).replace(/"/g, '""');
+      const lines = [cols.join(",")].concat(
+        window.__lastSnap.map(r => cols.map(c => `"${esc(r[c])}"`).join(",")));
+      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `blocking_${active()}_${Date.now()}.csv`;
+      a.click();
+    };
+
+    // Refresh all
+    $("refresh-btn").onclick = refreshAll;
+    $("snap-refresh").onclick = loadSnapshot;
+    $("ash-refresh").onclick = loadAsh;
+    document.querySelectorAll("[data-dim]").forEach(b => b.onclick = () => loadDim(b.dataset.dim));
+    $("tree-refresh").onclick = loadTree;
+    $("locks-refresh").onclick = loadLocks;
+    $("locks-mon-refresh").onclick = loadLocksMon;
+    $("chains-refresh").onclick = loadWaitChains;
+    if ($("locks-csv")) $("locks-csv").onclick = downloadLocksCsv;
+
+    async function fetchJson(path) {
+      const r = await fetch(path);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    }
+
+    function renderTable(cols, rows) {
+      if (!rows || !rows.length) return '<div class="empty">No rows.</div>';
+      const ths = cols.map(c => `<th>${escape(c)}</th>`).join("");
+      const trs = rows.map(r => "<tr>" + cols.map(c => `<td>${escape(formatCell(c, r[c]))}</td>`).join("") + "</tr>").join("");
+      return `<div class="scroll-x"><table class="dt"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+    }
+
+    function escape(s) {
+      if (s == null) return "";
+      return String(s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function formatCell(col, v) {
+      if (v == null) return '<span class="pill idle">NULL</span>';
+      const c = col.toLowerCase();
+      if (c === "waiter_secs_in_wait" || c === "blocker_secs_in_wait" || c === "secs_in_wait") {
+        const n = Number(v);
+        const color = n >= 60 ? "var(--bad)" : n >= 10 ? "var(--warn)" : "var(--fg)";
+        return `<span style="color:${color};font-weight:600">${n}</span>`;
+      }
+      if (c === "waiter_event" || c === "blocker_event" || c === "event") {
+        return `<span class="pill warn">${escape(v)}</span>`;
+      }
+      if (c === "chain_depth") {
+        return v > 0 ? `<span class="pill chain">${v}</span>` : v;
+      }
+      if (c === "waiter_sid" || c === "blocker_sid" || c === "sid") {
+        return `<strong>${escape(v)}</strong>`;
+      }
+      if (c === "waiter_sql_text" || c === "blocker_sql_text" || c === "sql_text") {
+        const text = String(v);
+        return `<div class="sql-text">${escape(text.slice(0, 4000))}</div>`;
+      }
+      if (c === "waiter_user" || c === "blocker_user" || c === "username") {
+        return `<span class="pill idle">${escape(v)}</span>`;
+      }
+      return escape(v);
+    }
+
+    function addKillButton(cols, rows) {
+      // Inject a "Kill" action column for waiter rows
+      const sidCol = cols.findIndex(c => c.toLowerCase() === "waiter_sid");
+      const serialCol = cols.findIndex(c => c.toLowerCase() === "waiter_serial");
+      if (sidCol < 0 || serialCol < 0) return cols;
+      cols.push("action");
+      rows.forEach(r => {
+        r.action = `<button class="kill-btn" data-sid="${r[cols[sidCol]]}" data-serial="${r[cols[serialCol]]}">Kill</button>`;
+      });
+      return cols;
+    }
+
+    async function loadSnapshot() {
+      const meta = $("snap-meta"); const body = $("snap-body");
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/snapshot?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(j.error)}</div>`; return; }
+        const rows = j.rows || [];
+        window.__lastSnap = rows;
+        if (!rows.length) {
+          meta.textContent = "0 chains · " + j.elapsed_ms + "ms";
+          body.innerHTML = '<div class="empty">✅ No active blocking chains on this container.</div>';
+          return;
+        }
+        // Summary strip
+        const blockers = new Set(rows.map(r => r.blocker_sid));
+        const waiters  = new Set(rows.map(r => r.waiter_sid));
+        const longest  = Math.max(...rows.map(r => Number(r.waiter_secs_in_wait) || 0));
+        const machines = new Set(rows.map(r => r.blocker_machine).filter(Boolean));
+        $("sum-blockers").textContent = blockers.size;
+        $("sum-waiters").textContent  = waiters.size;
+        $("sum-longest").textContent  = longest;
+        $("sum-machines").textContent = machines.size;
+
+        const cols = addKillButton(j.columns, rows);
+        meta.textContent = `${blockers.size} blocker(s) · ${waiters.size} waiter(s) · ${j.elapsed_ms}ms`;
+        body.innerHTML = renderTable(cols, rows);
+        // Wire kill buttons
+        body.querySelectorAll(".kill-btn").forEach(b => {
+          b.onclick = () => killSession(b.dataset.sid, b.dataset.serial);
+        });
+      } catch (e) {
+        meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(e.message)}</div>`;
+      }
+    }
+
+    async function loadAsh() {
+      const meta = $("ash-meta"); const body = $("ash-body");
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/by_dim/machine?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(j.error)}</div>`; return; }
+        const rows = j.rows || [];
+        if (!rows.length) {
+          meta.textContent = "0 rows · " + j.elapsed_ms + "ms";
+          body.innerHTML = '<div class="empty">No active blockers.</div>';
+          return;
+        }
+        meta.textContent = `${rows.length} top blocker(s) · ${j.elapsed_ms}ms`;
+        body.innerHTML = renderTable(j.columns, rows);
+      } catch (e) {
+        meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(e.message)}</div>`;
+      }
+    }
+
+    async function loadDim(dim) {
+      const meta = $(`${dim}-meta`);
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/by_dim/${dim}?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; return; }
+        const rows = j.rows || [];
+        meta.textContent = `${rows.length} bucket(s) · ${j.elapsed_ms}ms`;
+        drawDimChart(dim, rows);
+      } catch (e) {
+        meta.textContent = "Error: " + e.message;
+      }
+    }
+
+    function drawDimChart(dim, rows) {
+      if (!rows.length) {
+        Plotly.purge(`chart-${dim}`);
+        const div = document.getElementById(`chart-${dim}`);
+        div.innerHTML = '<div class="empty">No data.</div>';
+        return;
+      }
+      const keyCol = (dim === "state") ? "blocker_state_label"
+                   : (dim === "sid") ? "blocker_sid" : "key_value";
+      const x = rows.map(r => r[keyCol] ?? "(null)");
+      const yWaiters = rows.map(r => Number(r.waiters_blocked) || 0);
+      const yBlockers = rows.map(r => Number(r.blocker_count) || 0);
+      const longestLabel = Math.max(...x.map(v => String(v).length), 4);
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const fg = isDark ? "#e6edf3" : "#1f2328";
+      const dim_color = isDark ? "#8b949e" : "#59636e";
+      const cWaiter  = isDark ? "#d29922" : "#9a6700";
+      const cBlocker = isDark ? "#f85149" : "#cf222e";
+      const trace1 = {
+        type: "bar", orientation: "h", name: "Waiters blocked",
+        x: yWaiters, y: x, marker: { color: cWaiter }
+      };
+      const trace2 = {
+        type: "bar", orientation: "h", name: "Blockers",
+        x: yBlockers, y: x, marker: { color: cBlocker }
+      };
+      const layout = {
+        barmode: "group",
+        margin: { l: Math.min(160, Math.max(40, longestLabel * 7 + 20)), r: 20, t: 30, b: 40 },
+        xaxis: { title: "Count", color: fg, gridcolor: "rgba(255,255,255,.06)" },
+        yaxis: { color: fg, automargin: true, tickfont: { size: 11 } },
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        font: { color: fg }, legend: { orientation: "h", x: 0, y: 1.05 },
+        height: Math.max(280, 40 + rows.length * 30),
+      };
+      Plotly.newPlot(`chart-${dim}`, [trace1, trace2], layout, { displayModeBar: false, responsive: true });
+    }
+
+    function redimCharts() {
+      ["state", "machine", "module", "sid"].forEach(d => {
+        const div = document.getElementById(`chart-${d}`);
+        if (div && div.data) {
+          // re-render with current data
+          const evt = new Event("redraw");
+          Plotly.relayout(`chart-${d}`, {});
+        }
+      });
+    }
+
+    async function loadTree() {
+      const meta = $("tree-meta"); const body = $("tree-body");
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/tree?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(j.error)}</div>`; return; }
+        const nodes = j.nodes || [];
+        if (!nodes.length) {
+          meta.textContent = "0 nodes · " + j.elapsed_ms + "ms";
+          body.innerHTML = '<div class="empty">No active blockers / waiters.</div>';
+          return;
+        }
+        meta.textContent = `${nodes.length} session(s) · ${j.elapsed_ms}ms`;
+        body.innerHTML = renderTree(nodes);
+        body.querySelectorAll(".kill-btn").forEach(b => {
+          b.onclick = () => killSession(b.dataset.sid, b.dataset.serial);
+        });
+      } catch (e) {
+        meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(e.message)}</div>`;
+      }
+    }
+
+    function renderTree(nodes) {
+      // Build a parent → children map
+      const blockers = nodes.filter(n => n.role === "blocker");
+      const waitersByParent = {};
+      nodes.filter(n => n.role === "waiter").forEach(n => {
+        (waitersByParent[n.parent_sid] = waitersByParent[n.parent_sid] || []).push(n);
+      });
+
+      function fmt(n) {
+        const role = n.role === "blocker"
+          ? `<span class="pill blocker">BLOCKER</span>`
+          : `<span class="pill waiter">WAITER</span>`;
+        const sql = n.sql_id ? ` <span class="pill idle">${escape(n.sql_id)}</span>` : "";
+        return `${role} <strong>SID ${n.sid} (${n.serial})</strong> ${sql}<br>`
+             + `<span class="indent">${escape(n.username || "")} · ${escape(n.machine || "")} · ${escape(n.event || n.state || "")} · ${n.secs_in_wait}s</span>`;
+      }
+
+      const lines = [];
+      blockers.forEach(b => {
+        lines.push(`<div class="node blocker">${fmt(b)}</div>`);
+        const waiters = waitersByParent[b.sid] || [];
+        waiters.forEach(w => {
+          lines.push(`<div class="node indent">↳ ${fmt(w)}</div>`);
+        });
+      });
+      return `<div class="tree">${lines.join("")}</div>`;
+    }
+
+    async function killSession(sid, serial) {
+      if (!confirm(`Kill session ${sid},${serial}? This will issue ALTER SYSTEM KILL SESSION IMMEDIATE.`)) return;
+      try {
+        const r = await fetch(`/api/blocking/kill/${sid}/${serial}?container=${encodeURIComponent(active())}`, {
+          method: "POST", headers: {"content-type": "application/json"},
+          body: JSON.stringify({ container: active(), immediate: true })
+        });
+        const j = await r.json();
+        if (j.ok) { toast(`Killed ${sid},${serial}`, "ok"); loadSnapshot(); loadTree(); }
+        else      { toast("Kill failed: " + (j.error || "?"), "err"); }
+      } catch (e) {
+        toast("Kill error: " + e.message, "err");
+      }
+    }
+
+    // -------- Locks Summary --------
+    async function loadLocks() {
+      const meta = $("locks-meta"); const body = $("locks-body");
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/locks?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(j.error)}</div>`; return; }
+        const rows = j.rows || [];
+        window.__lastLocks = rows;
+        if (!rows.length) {
+          meta.textContent = "0 locks · " + j.elapsed_ms + "ms";
+          body.innerHTML = '<div class="empty">No active locks.</div>';
+          return;
+        }
+        meta.textContent = `${rows.length} lock(s) · ${j.elapsed_ms}ms`;
+        body.innerHTML = renderTable(LOCK_COLS, rows);
+      } catch (e) {
+        meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(e.message)}</div>`;
+      }
+    }
+
+    const LOCK_COLS = [
+      "lock_type","lock_mode","mode_held","mode_requested",
+      "sid","serial","username","machine","program","module","osuser",
+      "object_owner","object_name","object_type","ctime_sec","event","status","sql_id"
+    ];
+
+    function downloadLocksCsv() {
+      const rows = window.__lastLocks || [];
+      if (!rows.length) { toast("No locks to export", "err"); return; }
+      const cols = Object.keys(rows[0]);
+      const lines = [cols.join(",")].concat(
+        rows.map(r => cols.map(c => `"${esc(r[c])}"`).join(",")));
+      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `locks_${active()}_${Date.now()}.csv`;
+      a.click();
+    }
+
+    // -------- Locks Monitor (sampled history) --------
+    async function loadLocksMon() {
+      const meta = $("locks-mon-meta"); const body = $("locks-mon-body");
+      meta.textContent = "Loading…";
+      try {
+        const sleep = Number(($("locks-mon-sleep") || {value:2}).value);
+        const iter = Number(($("locks-mon-iter") || {value:3}).value);
+        const j = await fetchJson(`/api/blocking/locks_mon?container=${encodeURIComponent(active())}&sleep_seconds=${sleep}&iterations=${iter}`);
+        if (j.error) { meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(j.error)}</div>`; return; }
+        const samples = j.samples || [];
+        if (!samples.length) {
+          meta.textContent = "0 samples · " + j.elapsed_ms + "ms";
+          body.innerHTML = '<div class="empty">No samples collected.</div>';
+          return;
+        }
+        // Flatten samples -> rows for the existing table
+        const rows = [];
+        let maxRoot = 0, maxBees = 0;
+        for (const s of samples) {
+          if (s.root_blockers > maxRoot) maxRoot = s.root_blockers;
+          if (s.blockees > maxBees) maxBees = s.blockees;
+          const topObj = (s.summary[0] && s.summary[0].object_name) || "";
+          rows.push({
+            sample_time: s.sample_time,
+            lock_type: "TX/TM",
+            count: s.summary.length,
+            blockers: s.root_blockers,
+            waiters: s.blockees,
+            top_object: topObj,
+          });
+        }
+        meta.textContent = `${samples.length} sample(s) · sleep ${j.sleep_seconds}s · ${j.elapsed_ms}ms · peak blockers=${maxRoot} waiters=${maxBees}`;
+        body.innerHTML = renderTable(LOCKS_MON_COLS, rows);
+      } catch (e) {
+        meta.textContent = "Error"; body.innerHTML = `<div class="empty">${escape(e.message)}</div>`;
+      }
+    }
+
+    const LOCKS_MON_COLS = ["sample_time","lock_type","count","blockers","waiters","top_object"];
+
+    // -------- Wait Chains --------
+    async function loadWaitChains() {
+      const meta = $("chains-meta"); const body = $("chains-body");
+      meta.textContent = "Loading…";
+      try {
+        const j = await fetchJson(`/api/blocking/wait_chains?container=${encodeURIComponent(active())}`);
+        if (j.error) { meta.textContent = "Error"; body.textContent = j.error; return; }
+        const text = j.text || "";
+        if (!text.trim()) {
+          meta.textContent = "0 chains · " + j.elapsed_ms + "ms";
+          body.textContent = "No active wait chains.";
+          return;
+        }
+        meta.textContent = `${j.chain_count} chain(s) · ${j.elapsed_ms}ms`;
+        body.textContent = text;
+      } catch (e) {
+        meta.textContent = "Error"; body.textContent = e.message;
+      }
+    }
+
+    function esc(v) {
+      if (v == null) return "";
+      return String(v).replace(/"/g, '""');
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadSnapshot(), loadAsh(), loadTree(),
+                         loadDim("state"), loadDim("machine"),
+                         loadDim("module"), loadDim("sid"),
+                         loadLocks(), loadLocksMon(), loadWaitChains()]);
+    }
+
+    refreshAll();
+    let timer = null;
+    refreshSel.onchange = () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      const sec = Number(refreshSel.value);
+      if (sec > 0) timer = setInterval(refreshAll, sec * 1000);
+    };
+    if (Number(refreshSel.value) > 0) {
+      timer = setInterval(refreshAll, Number(refreshSel.value) * 1000);
+    }
+  })();
+  </script>
+</body>
+</html>

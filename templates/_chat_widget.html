@@ -1,0 +1,50 @@
+<!-- Floating AI chat bubble — included by base.html on every page EXCEPT /chat
+     (the full-page chat has its own UI). -->
+{% if request.url.path.split('/')[1] != 'chat' %}
+<button id="chat-bubble" aria-label="Open AI assistant" aria-expanded="false" title="Open AI assistant">
+  💬
+  <span class="ping"></span>
+</button>
+
+<aside id="chat-panel" aria-hidden="true" role="dialog" aria-label="AI chat assistant">
+  <header id="chat-header">
+    <span class="chat-title">
+      <span class="title-dot"></span>
+      🤖 Oracle AI Assistant
+    </span>
+    <select id="chat-model" title="LLM model"><option>loading…</option></select>
+    <select id="chat-container" title="Database container">
+      <option value="default">default</option>
+    </select>
+    <button id="chat-clear" title="Clear history" aria-label="Clear history">🗑</button>
+    <button id="chat-close" title="Close" aria-label="Close">×</button>
+  </header>
+
+  <div id="chat-status" class="chat-status">
+    <span class="dot"></span><span class="text">Ready</span>
+  </div>
+
+  <div id="chat-log" role="log" aria-live="polite"></div>
+
+  <div id="chat-suggest">
+    <button class="chat-chip" data-q="Show me the size and free space of every tablespace">📊 Tablespace usage</button>
+    <button class="chat-chip" data-q="List the top 10 active sessions right now with their SQL_ID">👥 Active sessions</button>
+    <button class="chat-chip" data-q="What are the top 10 wait events in the last hour?">⏱ Top waits</button>
+    <button class="chat-chip" data-q="Show me the SGA and PGA memory breakdown">🧠 SGA / PGA</button>
+    <button class="chat-chip" data-q="Show me the instance name, database name, host and startup time">🏷 DB identity</button>
+    <button class="chat-chip" data-q="List all users with their default tablespace, account status and last login">👤 All users</button>
+    <button class="chat-chip" data-q="Show me the redo log groups and their status">📜 Redo log status</button>
+    <button class="chat-chip" data-q="What is a tablespace?">❓ What is a tablespace?</button>
+  </div>
+
+  <form id="chat-form" autocomplete="off">
+    <textarea id="chat-input" rows="1"
+              placeholder="Ask anything about the database…  (Enter to send, Shift+Enter for newline)"
+              aria-label="Your message"></textarea>
+    <button id="chat-send" type="submit" title="Send">Send</button>
+  </form>
+</aside>
+
+<link rel="stylesheet" href="/static/chatbot/widget.css?v=3">
+<script src="/static/chatbot/widget.js?v=3" defer></script>
+{% endif %}

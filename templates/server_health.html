@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Server Health · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+      --grad-good:linear-gradient(135deg,#1a7f37 0%,#3fb950 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+      --grad-good:linear-gradient(135deg,#1a7f37 0%,#2da44e 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+
+    /* ----------- Top bar ----------- */
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-good); -webkit-background-clip: text;
+                          background-clip: text; color: transparent;
+                          text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                               border: 1px solid var(--border); border-radius: 6px;
+                               padding: .4rem .6rem; cursor: pointer; font-size: 1rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ----------- Layout: sidebar (left) + main (right) ----------- */
+    .layout { display: grid; grid-template-columns: 300px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .group label { display: block; font-size: .85rem; color: var(--fg-dim);
+                             margin: .3rem 0 .25rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .4rem .5rem; font-size: .92rem;
+    }
+    .sidebar .group .row { display: flex; gap: .4rem; }
+    .sidebar .group .row > * { flex: 1; }
+    .sidebar .btn { width: 100%; padding: .55rem .7rem; border: 1px solid var(--border);
+                    background: var(--bg-1); color: var(--fg);
+                    border-radius: 7px; cursor: pointer; font-size: .92rem; font-weight: 500;
+                    transition: border-color .15s ease, transform .12s ease, background .15s ease; }
+    .sidebar .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sidebar .btn:active { transform: scale(.98); }
+    .sidebar .btn.primary { background: var(--grad-accent);
+                             color: white; border: none; font-weight: 600;
+                             box-shadow: 0 4px 12px var(--accent-glow); }
+    .sidebar .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .sidebar .btn.success { background: var(--grad-good);
+                            color: white; border: none; font-weight: 600;
+                            box-shadow: 0 4px 12px rgba(63,185,80,.30); }
+    .sidebar .btn.success:hover { filter: brightness(1.1); color: white; }
+    .sidebar .status { font-size: .85rem; color: var(--fg-dim); margin-top: .4rem;
+                       padding: .4rem .6rem; background: var(--bg-1);
+                       border-radius: 5px; border: 1px solid var(--border-soft); }
+    .sidebar .status.ok { color: var(--good); border-color: var(--good); }
+    .sidebar .status.err { color: var(--bad); border-color: var(--bad); }
+    .sidebar .nav-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                         color: var(--fg); text-decoration: none; font-size: .9rem;
+                         border: 1px solid transparent; }
+    .sidebar .nav-link:hover { background: var(--bg-2); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                                 border-color: var(--accent-2); color: var(--accent); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    /* ----------- Cards (3D + light/dark aware) ----------- */
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .22; pointer-events: none; }
+    .card:hover { box-shadow: var(--card-shadow-hi); border-color: var(--accent); transform: translateY(-1px); }
+    .card.maxed { position: fixed; inset: 1.5rem; z-index: 50;
+                   box-shadow: var(--card-shadow-hi);
+                   width: auto !important; height: auto !important;
+                   overflow: auto; }
+    .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem;
+                 position: relative; z-index: 1; }
+    .card-head .title { font-size: 1.1rem; font-weight: 700; color: var(--fg); }
+    .card-head .meta { font-size: .85rem; color: var(--fg-dim); }
+    .card-head .spacer { flex: 1; }
+    .card-head .max-btn { background: var(--bg-1); color: var(--fg-dim);
+                          border: 1px solid var(--border); border-radius: 6px;
+                          padding: .25rem .55rem; cursor: pointer; font-size: .9rem; }
+    .card-head .max-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .card-body { position: relative; z-index: 1; }
+
+    /* ----------- Category card (3D look) ----------- */
+    .cat { background: var(--grad-card); border: 1px solid var(--border);
+           border-radius: 14px; padding: 0; margin-bottom: 1rem;
+           box-shadow: var(--card-shadow);
+           transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;
+           position: relative; overflow: hidden; }
+    .cat::before { content: ""; position: absolute; inset: 0;
+                   background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                   opacity: .15; pointer-events: none; }
+    .cat:hover { box-shadow: var(--card-shadow-hi); border-color: var(--accent); transform: translateY(-1px); }
+    .cat-head { display: flex; align-items: center; gap: .6rem;
+                padding: .8rem 1.1rem; cursor: pointer; user-select: none;
+                position: relative; z-index: 1; }
+    .cat-head .ico { font-size: 1.3rem; }
+    .cat-head .name { font-size: 1.05rem; font-weight: 700; color: var(--good); }
+    .cat-head .count { font-size: .85rem; color: var(--fg-dim); }
+    .cat-head .spacer { flex: 1; }
+    .cat-head .chev { color: var(--fg-dim); font-size: .9rem; transition: transform .2s ease; }
+    .cat.open .cat-head .chev { transform: rotate(90deg); color: var(--accent); }
+    .cat-body { display: none; padding: 0 1.1rem 1.1rem; position: relative; z-index: 1; }
+    .cat.open .cat-body { display: block; }
+
+    /* ----------- Script row ----------- */
+    .script { border-top: 1px solid var(--border-soft);
+              padding: .7rem 0;
+              transition: background .15s ease; }
+    .script:first-child { border-top: 0; padding-top: .3rem; }
+    .script-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .script .run-btn { background: var(--grad-accent); color: white; border: none;
+                       border-radius: 6px; padding: .35rem .75rem; cursor: pointer;
+                       font-size: .85rem; font-weight: 600; min-width: 4.2rem;
+                       box-shadow: 0 3px 8px var(--accent-glow);
+                       transition: filter .12s ease, transform .12s ease; }
+    .script .run-btn:hover { filter: brightness(1.12); }
+    .script .run-btn:active { transform: scale(.97); }
+    .script .run-btn:disabled { background: var(--bg-3); color: var(--fg-mute);
+                                cursor: not-allowed; box-shadow: none; }
+    .script .name { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                    font-size: 1rem; font-weight: 600; color: var(--fg); }
+    .script .title { color: var(--fg-dim); font-size: .9rem; }
+    .script .plsql-tag { display: inline-block; padding: .1rem .45rem; border-radius: 4px;
+                         background: rgba(240,136,62,.18); color: var(--warn);
+                         font-size: .72rem; font-weight: 600; }
+    .script .desc { color: var(--fg-dim); font-size: .88rem; margin: .3rem 0 .45rem 0;
+                    line-height: 1.4; }
+    .script .inputs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .script .inputs label { font-size: .8rem; color: var(--fg-dim); }
+    .script .inputs input { background: var(--bg-1); color: var(--fg);
+                            border: 1px solid var(--border); border-radius: 5px;
+                            padding: .3rem .5rem; font-size: .88rem;
+                            font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                            min-width: 9rem; }
+    .script .inputs input:focus { outline: none; border-color: var(--accent); }
+
+    /* ----------- Result table ----------- */
+    .result { display: none; margin-top: .6rem; }
+    .result .meta-line { font-size: .8rem; color: var(--fg-dim); margin-bottom: .3rem; }
+    .result .err-line { color: var(--bad); font-size: .9rem; margin: .3rem 0;
+                        padding: .5rem .7rem; background: rgba(248,81,73,.10);
+                        border: 1px solid var(--bad); border-radius: 6px; }
+    .result table { width: 100%; border-collapse: collapse; font-size: .9rem;
+                    background: var(--bg-1); border-radius: 6px; overflow: hidden; }
+    .result th { background: var(--bg-2); color: var(--fg-dim); font-weight: 600;
+                 text-transform: uppercase; letter-spacing: .05em; font-size: .78rem;
+                 padding: .55rem .65rem; text-align: left; border-bottom: 1px solid var(--border); }
+    .result td { padding: .42rem .65rem; border-bottom: 1px solid var(--border-soft);
+                 vertical-align: top; white-space: pre-wrap; }
+    .result tr:nth-child(even) td { background: var(--bg-0); }
+    .result tr:nth-child(odd)  td { background: var(--bg-1); }
+    .result .trunc { color: var(--fg-dim); font-size: .85rem; margin-top: .3rem; font-style: italic; }
+    .result .dbms { margin-top: .5rem; padding: .55rem .75rem; background: var(--code-bg, var(--bg-0));
+                    border: 1px solid var(--border); border-radius: 6px;
+                    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                    font-size: .88rem; color: var(--fg); max-height: 360px; overflow: auto; }
+
+    /* 3D tilt on script row hover */
+    .script .run-btn::after, .cat::before { content: ""; }
+
+    .empty { padding: 2rem; text-align: center; color: var(--fg-dim);
+             border: 1px dashed var(--border); border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🩺 Server Health</span>
+    <span class="crumbs"><a href="/">Dashboard</a> · /server_health</span>
+    <span class="spacer"></span>
+    <select id="topbar-container">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>
+          {{ c.display_name }}{% if c.docker_name %} ({{ c.docker_name }}){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <a class="icon-btn" href="/" title="Back to Dashboard">←</a>
+    <button id="theme-toggle" class="icon-btn" title="Toggle light/dark">🌙</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <h3>Filters</h3>
+      <div class="group">
+        <label>Container</label>
+        <select id="f-container">
+          {% for c in containers %}
+            <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>
+              {{ c.display_name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <h3>Run</h3>
+      <div class="group">
+        <button id="run-all-btn" class="btn success">▶ Run All Reports</button>
+        <button id="expand-all-btn" class="btn" style="margin-top:.4rem;">⤓ Expand all categories</button>
+        <button id="collapse-all-btn" class="btn" style="margin-top:.4rem;">⤒ Collapse all categories</button>
+      </div>
+
+      <h3>Progress</h3>
+      <div id="status" class="status">idle</div>
+
+      <h3>Navigation</h3>
+      <div class="group">
+        <a class="nav-link" href="/?container={{ container }}">📊 Dashboard</a>
+        <a class="nav-link" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+        <a class="nav-link" href="/sql/tuning?container={{ container }}">🔧 SQL Tuning</a>
+        <a class="nav-link active" href="/server_health?container={{ container }}">🩺 Server Health</a>
+        <a class="nav-link" href="/top?container={{ container }}">⚡ Top Activities</a>
+        <a class="nav-link" href="/storage?container={{ container }}">💾 Storage</a>
+        <a class="nav-link" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+        <a class="nav-link" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+      </div>
+    </aside>
+
+    <main class="main" id="cats-main">
+      <em style="color: var(--fg-dim); padding: 1rem;">Loading script catalog…</em>
+    </main>
+  </div>
+
+  <script>
+    const CONTAINER = {{ container|tojson }};
+    const CATALOG_API = '/api/server_health/scripts';
+    const RUN_API     = (n) => '/api/server_health/run/' + encodeURIComponent(n);
+    const STORAGE_KEY = 'server_health_open_cats_v1';
+
+    /* -------------------- theme + nav plumbing -------------------- */
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('oracle_monitor_theme', t);
+      const btn = document.getElementById('theme-toggle');
+      if (btn) btn.textContent = t === 'light' ? '☀️' : '🌙';
+    }
+    const savedTheme = localStorage.getItem('oracle_monitor_theme') || 'dark';
+    applyTheme(savedTheme);
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+    });
+
+    /* -------------------- container dropdown wiring -------------------- */
+    const topbarC = document.getElementById('topbar-container');
+    const sideC   = document.getElementById('f-container');
+    function setContainer(cid, pushUrl) {
+      if (topbarC) topbarC.value = cid;
+      if (sideC)   sideC.value = cid;
+      if (pushUrl) {
+        const u = new URL(window.location.href);
+        u.searchParams.set('container', cid);
+        window.location.href = u.toString();
+      }
+    }
+    if (topbarC) topbarC.addEventListener('change', (e) => setContainer(e.target.value, true));
+    if (sideC)   sideC.addEventListener('change',   (e) => setContainer(e.target.value, true));
+
+    /* -------------------- helpers -------------------- */
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function setStatus(msg, cls) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.classList.remove('ok', 'err');
+      if (cls) el.classList.add(cls);
+    }
+
+    /* -------------------- category icons -------------------- */
+    const CAT_ICON = {
+      'Storage':                '💾',
+      'Logs':                   '📜',
+      'Parameters':             '⚙️',
+      'Performance':            '🚀',
+      'Undo / Transactions':    '↩️',
+      'Sessions':               '👥',
+      'HA / Standby':           '🛡️',
+    };
+
+    /* -------------------- render -------------------- */
+    let CATALOG = [];
+    function renderCatalog(grouped) {
+      const main = document.getElementById('cats-main');
+      main.innerHTML = '';
+      const cats = Object.keys(grouped);
+      if (!cats.length) {
+        main.innerHTML = '<div class="empty">No scripts found in catalog.</div>';
+        return;
+      }
+      const openSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+
+      for (const cat of cats) {
+        const scripts = grouped[cat];
+        const wrap = document.createElement('section');
+        wrap.className = 'cat';
+        if (openSet.has(cat)) wrap.classList.add('open');
+        wrap.dataset.cat = cat;
+        wrap.innerHTML = `
+          <div class="cat-head">
+            <span class="ico">${CAT_ICON[cat] || '📋'}</span>
+            <span class="name">${escapeHtml(cat)}</span>
+            <span class="count">${scripts.length} script${scripts.length === 1 ? '' : 's'}</span>
+            <span class="spacer"></span>
+            <span class="chev">▶</span>
+          </div>
+          <div class="cat-body"></div>
+        `;
+        const head = wrap.querySelector('.cat-head');
+        const body = wrap.querySelector('.cat-body');
+        head.addEventListener('click', () => {
+          wrap.classList.toggle('open');
+          const open = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+          if (wrap.classList.contains('open')) {
+            if (!open.includes(cat)) open.push(cat);
+          } else {
+            const i = open.indexOf(cat);
+            if (i >= 0) open.splice(i, 1);
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(open));
+        });
+        for (const s of scripts) {
+          const row = document.createElement('div');
+          row.className = 'script';
+          row.dataset.name = s.name;
+          const inputsHtml = (s.inputs || []).map((i) => `
+            <label>${escapeHtml(i.label || i.name)}:</label>
+            <input data-input="${escapeHtml(i.name)}" data-kind="${escapeHtml(i.kind || 'text')}"
+                   value="${escapeHtml(i.default || '')}"
+                   placeholder="${escapeHtml(i.label || i.name)}">
+          `).join('');
+          row.innerHTML = `
+            <div class="script-head">
+              <button class="run-btn" data-name="${escapeHtml(s.name)}">▶ Run</button>
+              <span class="name">${escapeHtml(s.name)}</span>
+              <span class="title">— ${escapeHtml(s.title || '')}</span>
+              ${s.needs_plsql ? '<span class="plsql-tag">PL/SQL</span>' : ''}
+            </div>
+            <div class="desc">${escapeHtml(s.description || '')}</div>
+            ${inputsHtml ? `<div class="inputs">${inputsHtml}</div>` : ''}
+            <div class="result" data-for="${escapeHtml(s.name)}"></div>
+          `;
+          body.appendChild(row);
+        }
+        main.appendChild(wrap);
+      }
+
+      // wire up per-script Run buttons
+      main.querySelectorAll('.run-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const name = btn.dataset.name;
+          const row  = btn.closest('.script');
+          const result = row.querySelector('.result');
+          const inputs = [];
+          row.querySelectorAll('input[data-input]').forEach((inp) => {
+            if (inp.value) inputs.push(`${encodeURIComponent(inp.dataset.input)}=${encodeURIComponent(inp.value)}`);
+          });
+          runOne(name, inputs, result, btn);
+        });
+      });
+    }
+
+    /* -------------------- run a single script -------------------- */
+    async function runOne(name, inputs, resultEl, btn) {
+      if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+      setStatus('running ' + name + '…');
+      const params = new URLSearchParams();
+      const cid = (document.getElementById('f-container') || {}).value || CONTAINER;
+      if (cid) params.set('container', cid);
+      for (const kv of inputs) {
+        const [k, v] = kv.split('=');
+        params.append('input', decodeURIComponent(k) + '=' + decodeURIComponent(v));
+      }
+      try {
+        const r = await fetch(RUN_API(name) + '?' + params);
+        const data = await r.json();
+        renderResult(name, data, resultEl);
+        setStatus('done: ' + name, 'ok');
+      } catch (e) {
+        resultEl.style.display = 'block';
+        resultEl.innerHTML = `<div class="err-line">Fetch error: ${escapeHtml(e)}</div>`;
+        setStatus('error: ' + e, 'err');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '▶ Run'; }
+      }
+    }
+
+    function renderResult(name, data, el) {
+      el.style.display = 'block';
+      let html = '';
+      if (data.error) html += `<div class="err-line">Error: ${escapeHtml(data.error)}</div>`;
+      if (data.executed != null) html += `<div class="meta-line">${escapeHtml(data.name)} · executed ${data.executed} stmt(s)</div>`;
+      if (data.errors && data.errors.length) {
+        html += `<div class="err-line"><strong>Errors:</strong><ul style="margin:.3rem 0 0 1.2rem; padding:0;">${
+          data.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul></div>`;
+      }
+      if (data.columns && data.columns.length && data.rows && data.rows.length) {
+        html += '<table><thead><tr>' + data.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
+        for (const row of data.rows.slice(0, 500)) {
+          html += '<tr>' + row.map((v) => `<td>${escapeHtml(v)}</td>`).join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        if (data.rows.length > 500) html += `<div class="trunc">… ${data.rows.length - 500} more rows hidden</div>`;
+      } else if (!data.error) {
+        html += `<div class="meta-line">(no rows)</div>`;
+      }
+      if (data.dbms_output && data.dbms_output.length) {
+        html += `<div class="dbms"><strong>dbms_output:</strong><br>${data.dbms_output.map(escapeHtml).join('<br>')}</div>`;
+      }
+      el.innerHTML = html;
+    }
+
+    /* -------------------- run-all / expand / collapse -------------------- */
+    document.getElementById('run-all-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('run-all-btn');
+      btn.disabled = true;
+      const targets = CATALOG.filter((s) => {
+        return !(s.inputs || []).some((i) => {
+          if (!i.required) return false;
+          if ((i.default || '').trim()) return false;
+          const row = document.querySelector(`.script[data-name="${s.name}"]`);
+          if (!row) return true;
+          const inp = row.querySelector(`input[data-input="${i.name}"]`);
+          return !(inp && inp.value && inp.value.trim());
+        });
+      });
+      const skipped = CATALOG.length - targets.length;
+      setStatus('running ' + targets.length + ' reports…');
+      let i = 0;
+      for (const s of targets) {
+        i++;
+        const row = document.querySelector(`.script[data-name="${s.name}"]`);
+        if (!row) continue;
+        const cat = row.closest('.cat');
+        if (cat && !cat.classList.contains('open')) cat.classList.add('open');
+        const result = row.querySelector('.result');
+        const runBtn = row.querySelector('.run-btn');
+        const params = new URLSearchParams();
+        const cid = (document.getElementById('f-container') || {}).value || CONTAINER;
+        if (cid) params.set('container', cid);
+        for (const spec of s.inputs || []) {
+          const inp = row.querySelector(`input[data-input="${spec.name}"]`);
+          const v = (inp && inp.value) ? inp.value : (spec.default || '');
+          if (v !== '' && v != null) params.append('input', spec.name + '=' + encodeURIComponent(v));
+        }
+        btn.textContent = '⏳ ' + i + '/' + targets.length + ' ' + s.name;
+        setStatus('(' + i + '/' + targets.length + ') ' + s.name + '…');
+        try {
+          const r = await fetch(RUN_API(s.name) + '?' + params);
+          const data = await r.json();
+          renderResult(s.name, data, result);
+        } catch (e) {
+          result.style.display = 'block';
+          result.innerHTML = `<div class="err-line">Fetch error: ${escapeHtml(e)}</div>`;
+        }
+      }
+      btn.disabled = false;
+      btn.textContent = '▶ Run All Reports';
+      const done = targets.length + ' report(s) done' + (skipped ? ' · ' + skipped + ' skipped (need inputs)' : '');
+      setStatus(done, 'ok');
+    });
+
+    document.getElementById('expand-all-btn').addEventListener('click', () => {
+      document.querySelectorAll('.cat').forEach((c) => c.classList.add('open'));
+      const all = Array.from(document.querySelectorAll('.cat')).map((c) => c.dataset.cat);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+    });
+    document.getElementById('collapse-all-btn').addEventListener('click', () => {
+      document.querySelectorAll('.cat').forEach((c) => c.classList.remove('open'));
+      localStorage.setItem(STORAGE_KEY, '[]');
+    });
+
+    /* -------------------- load catalog -------------------- */
+    fetch(CATALOG_API).then((r) => r.json()).then((data) => {
+      CATALOG = data.scripts || [];
+      renderCatalog(data.grouped || {});
+    }).catch((e) => {
+      document.getElementById('cats-main').innerHTML =
+        `<div class="empty">Failed to load catalog: ${escapeHtml(e)}</div>`;
+    });
+  </script>
+{% include "_chat_widget.html" %}
+</body>
+</html>

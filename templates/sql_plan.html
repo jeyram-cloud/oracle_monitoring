@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SQL Plan Changes — {{ sql_id }}</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg-0: #0d1117;
+      --bg-1: #161b22;
+      --bg-2: #1c2128;
+      --bg-3: #21262d;
+      --border: #30363d;
+      --border-soft: #21262d;
+      --fg: #e6edf3;
+      --fg-dim: #8b949e;
+      --fg-mute: #6e7681;
+      --accent: #58a6ff;
+      --accent-2: #1f6feb;
+      --accent-glow: rgba(88,166,255,.35);
+      --good: #56d364;
+      --warn: #d29922;
+      --bad: #f85149;
+      --grad-card: linear-gradient(140deg, rgba(88,166,255,.06) 0%, rgba(31,111,235,.04) 50%, rgba(163,113,247,.05) 100%);
+      --grad-header: linear-gradient(135deg, #0d1117 0%, #161b22 60%, #1a2030 100%);
+      --grad-accent: linear-gradient(135deg, #1f6feb 0%, #58a6ff 100%);
+      --code-bg: #0d1117;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0: #f6f8fa;
+      --bg-1: #ffffff;
+      --bg-2: #eef1f4;
+      --bg-3: #e1e6ec;
+      --border: #d0d7de;
+      --border-soft: #e5e9ee;
+      --fg: #1f2328;
+      --fg-dim: #57606a;
+      --fg-mute: #8c959f;
+      --accent: #0969da;
+      --accent-2: #218bff;
+      --accent-glow: rgba(9,105,218,.22);
+      --good: #1a7f37;
+      --warn: #9a6700;
+      --bad: #cf222e;
+      --grad-card: linear-gradient(140deg, rgba(9,105,218,.05) 0%, rgba(33,139,255,.03) 50%, rgba(130,80,223,.05) 100%);
+      --grad-header: linear-gradient(135deg, #ffffff 0%, #f6f8fa 60%, #eef3fa 100%);
+      --grad-accent: linear-gradient(135deg, #0969da 0%, #218bff 100%);
+      --code-bg: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg-0); color: var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+    header { padding: 1rem 1.5rem; background: var(--grad-header);
+             border-bottom: 1px solid var(--border);
+             display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+             position: relative; overflow: hidden; }
+    header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px;
+                    background: var(--grad-accent); opacity:.7; }
+    header h1 { margin: 0; font-size: 1.1rem; color: var(--accent); }
+    header .meta { color: var(--fg-dim); font-size: .85rem; margin-top: .25rem; }
+    .hdr-controls { display: flex; align-items: center; gap: .5rem; }
+    .hdr-btn { background: var(--bg-2); color: var(--fg);
+               border: 1px solid var(--border); border-radius: 4px;
+               padding: .25rem .55rem; cursor: pointer; font-size: .82rem; }
+    .hdr-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .hdr-btn:active { transform: scale(.96); }
+    .hdr-btn[aria-pressed="true"] { background: var(--grad-accent); color: #fff; border-color: var(--accent-2); }
+    .hdr-btn.theme-btn { padding: .3rem .55rem; font-size: 1rem; }
+    main { padding: 1rem 1.5rem; }
+    .back-link { color: var(--accent); text-decoration: none; font-size: .9rem; }
+    .back-link:hover { text-decoration: underline; }
+    .card { background: var(--bg-1); background-image: var(--grad-card);
+            border: 1px solid var(--border); border-radius: 8px;
+            padding: 1rem; margin-bottom: 1rem; position: relative; overflow: hidden;
+            transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+    .card:hover { transform: translateY(-2px) scale(1.005);
+                  box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 1px var(--accent-glow);
+                  border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+    .card::before { content:""; position:absolute; inset:0; pointer-events:none;
+                    background: linear-gradient(160deg, rgba(255,255,255,.04) 0%, rgba(255,255,255,0) 60%); }
+    .card.maximized { position: fixed; inset: 16px; z-index: 9999; overflow: auto;
+                       transform: none !important; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+    .card.maximized .chart { height: calc(100vh - 220px) !important; }
+    body.has-max > main > *:not(.card.maximized) { opacity: .15; pointer-events: none; filter: blur(.5px); }
+    .max-btn { position: absolute; top: .55rem; right: .55rem;
+               background: var(--bg-2); color: var(--fg-dim);
+               border: 1px solid var(--border); border-radius: 4px;
+               padding: .15rem .4rem; font-size: .8rem; cursor: pointer; z-index: 5; }
+    .max-btn:hover { color: var(--fg); border-color: var(--accent); }
+    .card h2 { margin: 0 0 .5rem 0; font-size: 1rem; color: var(--fg); }
+    .empty { color: var(--fg-dim); font-size: .9rem; padding: 1rem 0; }
+    .error { color: var(--bad); font-size: .9rem; padding: .5rem 0; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border-soft); text-align: left; }
+    th { color: var(--fg-dim); font-weight: 600; text-transform: uppercase; font-size: .72rem; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.phv-change { background: rgba(248, 81, 73, .12); }
+    tr.phv-change td { color: #ffa198; }
+    :root[data-theme="light"] tr.phv-change td { color: var(--bad); }
+    .change-pill { display: inline-block; padding: .1rem .4rem; border-radius: 4px;
+                    background: var(--bad); color: #fff; font-size: .7rem; font-weight: 600;
+                    letter-spacing: .05em; }
+    .pill-ok { background: var(--good); }
+    .stats { display: flex; gap: 1rem; flex-wrap: wrap; margin: .5rem 0 1rem 0; }
+    .stat { background: var(--bg-0); border: 1px solid var(--border); border-radius: 6px;
+            padding: .5rem .8rem; min-width: 8rem; }
+    .stat .label { font-size: .7rem; color: var(--fg-dim); text-transform: uppercase; }
+    .stat .value { font-size: 1.1rem; color: var(--accent); font-weight: 600; }
+    .chart { height: 360px; position: relative; }
+    .chart::before { content:""; position:absolute; inset: 4px; border-radius: 8px; pointer-events: none;
+      background: radial-gradient(circle at 35% 18%,
+                                  color-mix(in srgb, var(--accent) 14%, transparent) 0%,
+                                  transparent 55%); z-index: 0; }
+    .chart > div { position: relative; z-index: 1; }
+    /* 3D pie shadow + 3D bar/line decorations live here as well */
+    .chart .pie-shadow { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%);
+                          width: 70%; aspect-ratio: 1/1; border-radius: 50%;
+                          background: radial-gradient(ellipse at center,
+                                                      rgba(0,0,0,.32) 0%, rgba(0,0,0,.16) 35%, transparent 70%);
+                          filter: blur(6px); pointer-events: none; z-index: 0; }
+    :root[data-theme="light"] .chart .pie-shadow {
+      background: radial-gradient(ellipse at center,
+                                  rgba(31,35,40,.20) 0%, rgba(31,35,40,.10) 35%, transparent 70%); }
+    .change-card { background: var(--bg-0); border: 1px solid var(--border); border-radius: 6px;
+                   padding: .6rem .8rem; margin-bottom: .5rem; }
+    .change-title { font-size: .85rem; color: var(--fg); margin-bottom: .25rem; }
+    .change-body code { background: var(--bg-1); padding: .1rem .4rem; border-radius: 3px;
+                        color: #ffa198; font-size: .9rem; }
+    :root[data-theme="light"] .change-body code { color: var(--bad); }
+    .sql-text { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                white-space: pre-wrap; background: var(--code-bg); border: 1px solid var(--border);
+                border-radius: 4px; padding: .6rem; font-size: .78rem; line-height: 1.4; }
+    .flow-3d { position: relative; height: 200px; padding: .5rem 0; }
+    .flow-3d .flow-stage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+    .flow-3d .flow-node {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 130px; padding: .55rem .7rem;
+      background: linear-gradient(160deg, var(--bg-2) 0%, var(--bg-0) 100%);
+      border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+      text-align: center; font-size: .75rem; color: var(--fg);
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    .flow-3d .flow-node:hover { transform: translate(-50%, -55%) scale(1.04);
+                                border-color: var(--accent);
+                                box-shadow: 0 10px 24px rgba(0,0,0,.45),
+                                            0 0 0 1px var(--accent) inset,
+                                            0 0 18px var(--accent-glow); }
+    .flow-3d .flow-node.active { border-color: var(--accent); color: var(--accent);
+                                  box-shadow: 0 0 0 1px var(--accent) inset, 0 0 18px var(--accent-glow); }
+    .flow-3d .flow-node .ico { display: block; font-size: 1.1rem; margin-bottom: .15rem; }
+    .flow-3d .flow-arrow { position: absolute; top: 50%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      transform: translateY(-50%); pointer-events: none; }
+    .flow-3d .flow-arrow::after { content: "▶"; position: absolute; right: -4px; top: -10px;
+      color: var(--accent); font-size: .8rem; }
+    .sta-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    .sta-row label { font-size: .8rem; color: var(--fg-dim); }
+    .sta-row select, .sta-row input {
+      background: var(--code-bg); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 4px; padding: .25rem .5rem; font: inherit; }
+    .sta-btn { background: var(--good); color: #fff; border: 0; border-radius: 4px;
+               padding: .35rem .75rem; cursor: pointer; font-weight: 600; }
+    .sta-btn:hover { background: color-mix(in srgb, var(--good) 80%, #fff 20%); }
+    .sta-btn:disabled { background: var(--bg-3); color: var(--fg-mute); cursor: not-allowed; }
+    .sta-btn.secondary { background: var(--accent-2); }
+    .sta-btn.secondary:hover { background: var(--accent); }
+    .sta-btn.danger { background: #6e3a3a; }
+    .sta-status { font-size: .8rem; color: var(--fg-dim); margin-left: .5rem; }
+    .finding, .rec, .action {
+      border-left: 3px solid var(--border); background: var(--bg-0);
+      border-radius: 4px; padding: .5rem .75rem; margin: .4rem 0; }
+    .finding.kind-finding { border-left-color: var(--warn); }
+    .rec.kind-recommendation { border-left-color: var(--accent); }
+    .action.kind-action { border-left-color: #a371f7; }
+    .finding-head, .rec-head, .action-head {
+      display: flex; gap: .5rem; align-items: center; flex-wrap: wrap;
+      font-size: .78rem; color: var(--fg-dim); margin-bottom: .25rem; }
+    .finding-body, .rec-body, .action-body {
+      font-size: .85rem; color: var(--fg); white-space: pre-wrap; line-height: 1.45; }
+    .finding-body code, .rec-body code, .action-body code {
+      background: var(--bg-1); padding: .1rem .4rem; border-radius: 3px;
+      color: #ffa198; font-size: .8rem; }
+    :root[data-theme="light"] .finding-body code,
+    :root[data-theme="light"] .rec-body code,
+    :root[data-theme="light"] .action-body code { color: var(--bad); }
+    .badge { display: inline-block; padding: .1rem .45rem; border-radius: 3px;
+             font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+    .badge-finding { background: #4a2e0a; color: var(--warn); }
+    .badge-rec { background: #1c2e4a; color: var(--accent); }
+    .badge-action { background: #3a2a5a; color: #a371f7; }
+    .badge-info { background: #1c2733; color: var(--accent); }
+    details.sta-section { margin-top: .6rem; }
+    details.sta-section summary { cursor: pointer; color: var(--accent); font-size: .85rem;
+                                   user-select: none; padding: .25rem 0; }
+    details.sta-section pre {
+      background: var(--bg-0); border: 1px solid var(--border); border-radius: 4px;
+      padding: .6rem; font-size: .72rem; line-height: 1.4;
+      max-height: 480px; overflow: auto; color: var(--fg); white-space: pre; }
+    ol.force-steps { margin: .35rem 0 .35rem 1.1rem; padding: 0;
+                     color: var(--fg-dim); font-size: .78rem; }
+    ol.force-steps li { margin: .15rem 0; }
+    ol.howto-steps { margin: .35rem 0 .65rem 1.1rem; padding: 0;
+                     color: var(--fg-dim); font-size: .8rem; line-height: 1.45; }
+    ol.howto-steps li { margin: .2rem 0; }
+    ol.howto-steps b { color: var(--fg); }
+    .chart-legend { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap;
+                    font-size: .72rem; color: var(--fg-dim); margin-bottom: .5rem; }
+    .chart-legend .legend-chip { display: inline-flex; align-items: center; gap: .3rem;
+                                 background: var(--bg-0); border: 1px solid var(--border);
+                                 border-radius: 999px; padding: .15rem .55rem; }
+    .chart-legend .legend-chip .dot { width: .65rem; height: .65rem; border-radius: 50%;
+                                      box-shadow: 0 0 0 2px rgba(255,255,255,0.04); }
+
+    /* ---- 3D pie styling ---- */
+    .pie-3d { position: relative; }
+    .pie-3d::before {
+      content: ''; position: absolute; inset: 6% 12% auto 12%; height: 18%;
+      background: radial-gradient(ellipse at 50% 30%,
+                  rgba(255,255,255,0.22) 0%,
+                  rgba(255,255,255,0.06) 35%,
+                  rgba(255,255,255,0)   70%);
+      filter: blur(10px); pointer-events: none; z-index: 0;
+    }
+    .pie-3d > .plot-container { position: relative; z-index: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📜 Plan History — <code>{{ sql_id }}</code></h1>
+    <div class="hdr-controls">
+      <a class="back-link hdr-btn" href="/?container={{ container }}{% if from %}&ash_cat={{ from }}{% endif %}">← Dashboard</a>
+      <a class="back-link hdr-btn" href="/partitions?container={{ container }}">🧩 Partitions</a>
+      <a class="back-link hdr-btn" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+      <a class="back-link hdr-btn" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+      <span class="meta">DB: <strong>{{ container }}</strong> &nbsp;·&nbsp; Source: <strong>{{ from|default('manual') }}</strong></span>
+      <button type="button" id="theme-toggle" class="hdr-btn theme-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+    </div>
+  </header>
+  <main>
+    <div class="card">
+      <h2>📌 Summary</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        At-a-glance numbers for this SQL. Use these to decide if you need to dig in.
+      </div>
+      <div id="summary-stats" class="stats"></div>
+    </div>
+    <div class="card">
+      <h2>📋 Plans seen for this SQL</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        One row per plan hash value. The most-used plan is at the top.
+      </div>
+      <div id="plan-changes-list"></div>
+    </div>
+    <div class="card" data-card="plan-flow">
+      <button class="max-btn" type="button" data-max-for="plan-flow" aria-label="Maximize card" title="Maximize">⛶</button>
+      <h2>🔄 How to read this page</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        Follow the four steps below — each chart on this page shows up at one of the steps.
+      </div>
+      <ol class="howto-steps">
+        <li><b>1. Look at the data</b> — We pull how this SQL ran from AWR (Oracle's history).</li>
+        <li><b>2. See when the plan changed</b> — A new colour on the next chart = a new plan.</li>
+        <li><b>3. Check the run time</b> — Tall bar on the third chart = that snapshot was slow.</li>
+        <li><b>4. Pin a good plan</b> — If a fast plan exists, lock it in so it never goes away.</li>
+      </ol>
+      <div id="plan-flow-chart" class="flow-3d"></div>
+    </div>
+    <div class="card" data-card="phv-chart">
+      <button class="max-btn" type="button" data-max-for="phv-chart" aria-label="Maximize card" title="Maximize">⛶</button>
+      <h2>🥧 How much time each plan spent</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        Slice size = <b>total run time</b> spent on that plan across every snapshot.
+        Bigger slice = that plan cost the database more time. Same colour as the bar chart
+        below so you can match them up.
+      </div>
+      <div id="phv-legend-list" class="chart-legend" style="margin-bottom:.6rem"></div>
+      <div id="phv-chart" class="chart pie-3d"></div>
+    </div>
+    <div class="card" data-card="etime-chart">
+      <button class="max-btn" type="button" data-max-for="etime-chart" aria-label="Maximize card" title="Maximize">⛶</button>
+      <h2>⏱ Same data, slowest first</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        Same numbers as the chart above, just sorted slowest → fastest so the worst
+        snapshots jump out. Use the colour to see which plan caused the spike.
+      </div>
+      <div id="etime-chart" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>📄 Snapshot-by-snapshot detail</h2>
+      <div class="meta" style="font-size:.75rem; color:#8b949e; margin-bottom:.5rem;">
+        One row per snapshot, oldest first. Plan changes are highlighted in red.
+      </div>
+      <div id="table"></div>
+    </div>
+    <div class="card">
+      <h2>📝 SQL text</h2>
+      <div class="meta" style="font-size:.75rem; color:#8b949e; margin-bottom:.5rem;">
+        The full statement we're analyzing.
+      </div>
+      <div id="sql-text" class="sql-text">Loading…</div>
+    </div>
+
+    <div class="card" data-card="dbms-xplan">
+      <button class="max-btn" type="button" data-max-for="dbms-xplan" aria-label="Maximize card" title="Maximize">⛶</button>
+      <h2>📜 DBMS_XPLAN.DISPLAY_CURSOR</h2>
+      <div class="meta" style="font-size:.75rem; color:var(--fg-dim); margin-bottom:.5rem;">
+        Live execution plan for <code>{{ sql_id }}</code> from
+        <code>v$sql</code> (falls back to AWR if the cursor is no longer in
+        the shared pool). Pick the child cursor, choose a format, and click
+        <b>Display Plan</b> — same output as
+        <code>SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(...))</code>.
+      </div>
+      <div class="sta-row">
+        <label>Child cursor:
+          <select id="dpc-child-select" style="min-width: 18rem;">
+            <option>(loading…)</option>
+          </select>
+        </label>
+        <label>Format:
+          <select id="dpc-format">
+            <option value="ALLSTATS LAST +PARTITION +PREDICATE +PEEKED_BINDS" selected>ALLSTATS LAST + PARTITION + PREDICATE + PEEKED_BINDS</option>
+            <option value="ALLSTATS LAST">ALLSTATS LAST</option>
+            <option value="ALLSTATS">ALLSTATS</option>
+            <option value="TYPICAL">TYPICAL</option>
+            <option value="BASIC">BASIC</option>
+            <option value="ALL +PARTITION +PREDICATE +PEEKED_BINDS">ALL + PARTITION + PREDICATE + PEEKED_BINDS</option>
+            <option value="ADVANCED +ALLSTATS LAST +PARTITION +PREDICATE +PEEKED_BINDS">ADVANCED + ALLSTATS LAST + …</option>
+          </select>
+        </label>
+        <button id="dpc-run-btn" class="sta-btn">📜 Display Plan</button>
+        <span id="dpc-status" class="sta-status">idle</span>
+      </div>
+      <div id="dpc-result" style="margin-top: .75rem;"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔧 Run SQL Tuning Advisor</h2>
+      <div class="meta" style="font-size:.75rem; color:#8b949e; margin-bottom:.5rem;">
+        Same as OEM: creates a tuning task, runs it, and shows findings + recommendations
+        for <code>{{ sql_id }}</code> on <strong>{{ container }}</strong>.
+      </div>
+      <div class="sta-row">
+        <label>Task scope:
+          <select id="sta-scope">
+            <option value="comprehensive" selected>Comprehensive</option>
+            <option value="limited">Limited</option>
+          </select>
+        </label>
+        <label>Time limit (sec):
+          <input id="sta-time-limit" type="number" value="60" min="5" max="3600" step="5" style="width: 5rem;">
+        </label>
+        <label>Report format:
+          <select id="sta-fmt">
+            <option value="TEXT" selected>TEXT</option>
+            <option value="HTML">HTML</option>
+            <option value="XML">XML</option>
+          </select>
+        </label>
+        <button id="sta-run-btn" class="sta-btn">▶ Run Tuning Advisor</button>
+        <span id="sta-status" class="sta-status">idle</span>
+      </div>
+      <div id="sta-result" style="margin-top: .75rem;"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔒 Pin a specific plan</h2>
+      <div class="meta" style="font-size:.75rem; color:#8b949e; margin-bottom:.5rem;">
+        Lock the SQL to a chosen plan by creating a SQL Profile from the plan's
+        outline hints, then flush the cursor so the pinned plan is used next time.
+        Same technique as Carlos Sierra's <code>coe.sql</code> + <code>flush_sql.sql</code>.
+      </div>
+      <div class="sta-row">
+        <label>Plan hash value:
+          <select id="force-plan-select" style="min-width: 18rem;">
+            <option>Loading plans…</option>
+          </select>
+        </label>
+        <label style="display: flex; align-items: center; gap: .3rem;">
+          <input id="force-plan-match" type="checkbox" style="width: auto;">
+          Force match (apply to literals)
+        </label>
+        <button id="force-plan-btn" class="sta-btn">🔒 Force Plan</button>
+        <button id="force-flush-btn" class="sta-btn secondary">🚿 Flush SQL from shared pool</button>
+        <span id="force-plan-status" class="sta-status">idle</span>
+      </div>
+      <div id="force-plan-result" style="margin-top: .75rem;"></div>
+    </div>
+  </main>
+
+  <script>
+    const SQL_ID   = {{ sql_id|tojson }};
+    const CONTAINER = {{ container|tojson }};
+    const FROM     = {{ from|tojson }};
+    const DARK = {
+      paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+      font: { color: 'var(--fg)' },
+      xaxis: { gridcolor: 'rgba(88,166,255,.12)' }, yaxis: { gridcolor: 'rgba(88,166,255,.12)' },
+      margin: { t: 24, r: 20, b: 44, l: 60 },
+      legend: { font: { color: 'var(--fg)' } },
+    };
+    function themeFontColor() {
+      return getComputedStyle(document.documentElement).getPropertyValue('--fg').trim() || '#e6edf3';
+    }
+    function themePalette() {
+      const light = document.documentElement.getAttribute('data-theme') === 'light';
+      return {
+        colors: light
+          ? ['#0969da','#bc4c00','#1a7f37','#9a6700','#8250df','#cf222e','#1b7c83','#57606a','#bf3989','#4d6b1f','#218bff','#dd5e00','#6639ba','#0c4cb8','#d15704']
+          : ['#58a6ff','#f0883e','#56d364','#d29922','#bc8cff','#f85149','#39c5cf','#7d8590','#db61a2','#8ddb53','#1f6feb','#fb8500','#bb9af7','#7aa2f7','#ff9e64'],
+      };
+    }
+    function fmtNum(n, d) {
+      if (n === null || n === undefined || isNaN(n)) return '—';
+      d = d || 0;
+      return Number(n).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+    }
+    function shortDate(t) {
+      if (!t) return '';
+      // "2026-06-12 03:53:18" -> "06-12 03:53"
+      return t.substring(5, 16);
+    }
+    function phvLabel(phv) {
+      // Plotly categorizes a numeric y-axis badly when there's only 1-2
+      // distinct values; coerce to string and add a 0..N index on the y
+      // axis so the marker still shows up clearly.
+      const s = String(phv);
+      return s;
+    }
+    function showError(msg) {
+      document.getElementById('table').innerHTML = '<div class="error">' + msg + '</div>';
+      document.getElementById('summary-stats').innerHTML = '<div class="error">' + msg + '</div>';
+    }
+    async function load() {
+      let data;
+      try {
+        const r = await fetch('/api/sql/plan_changes?sql_id=' + encodeURIComponent(SQL_ID) +
+                               '&container=' + encodeURIComponent(CONTAINER) + '&limit=500');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        data = await r.json();
+      } catch (e) {
+        return showError('Failed to load plan changes: ' + e);
+      }
+      if (data.error) return showError('Backend error: ' + data.error);
+      const rows = data.rows || [];
+      if (!rows.length) {
+        return showError('No plan-change history found for SQL_ID ' + SQL_ID +
+                         ' (it may not be in DBA_HIST_SQLSTAT yet, or the snapshots have no executions).');
+      }
+      // Summary stats
+      const totalExecs    = rows.reduce((s, r) => s + Number(r.execs || 0), 0);
+      const distinctPhvs  = new Set(rows.map(r => String(r.plan_hash_value))).size;
+      const planChanges   = data.plan_changes || [];
+      const avgEtime      = rows.reduce((s, r) => s + Number(r.avg_etime || 0), 0) / rows.length;
+      const lastSnap      = rows[rows.length - 1].begin_interval_time;
+      const firstSnap     = rows[0].begin_interval_time;
+      const stats = [
+        { label: 'Snapshots w/ execs', value: fmtNum(rows.length) },
+        { label: 'Total executions',   value: fmtNum(totalExecs) },
+        { label: 'Distinct plan HV',   value: fmtNum(distinctPhvs) },
+        { label: 'Plan changes',       value: fmtNum(planChanges.length) },
+        { label: 'Avg etime (s)',      value: fmtNum(avgEtime, 3) },
+        { label: 'First snap',         value: firstSnap || '—' },
+        { label: 'Last snap',          value: lastSnap || '—' },
+      ];
+      document.getElementById('summary-stats').innerHTML = stats.map(s =>
+        '<div class="stat"><div class="label">' + s.label +
+        '</div><div class="value">' + s.value + '</div></div>'
+      ).join('');
+
+      // ----- Chart 1: 3D pie — total run time per plan -----
+      // One slice per plan, slice size = total elapsed time (avg_etime × execs).
+      // Same colour scheme as the bar chart below so the user can match them.
+      const palette = themePalette().colors;
+      const distinct = Array.from(new Set(rows.map(r => String(r.plan_hash_value))));
+      distinct.sort();
+      const phvToY = {}; distinct.forEach((p, i) => { phvToY[p] = i; });
+      const phvColors = {}; distinct.forEach((p, i) => { phvColors[p] = palette[i % palette.length]; });
+
+      // x-axis: when there's only one distinct time (single snapshot) Plotly
+      // auto-zooms the date axis to a degenerate range that hides the
+      // marker.  Pin a sensible window around that point so the marker
+      // shows up properly.  Plotly date axes need the range as numeric
+      // epoch milliseconds, not Date objects / ISO strings.
+      const xVals = rows.map(r => new Date(r.begin_interval_time.replace(' ', 'T')).getTime());
+
+      // Build a colour legend (one chip per plan)
+      const legendEl = document.getElementById('phv-legend-list');
+      if (legendEl) {
+        legendEl.innerHTML = distinct.map(p => {
+          const idx = phvToY[p];
+          return '<span class="legend-chip"><span class="dot" style="background:' +
+                 phvColors[p] + '"></span>Plan ' + (idx + 1) + ' · PHV ' + p + '</span>';
+        }).join('');
+      }
+
+      // Aggregate total run time per plan: sum(avg_etime * execs) over its snapshots
+      const totalsByPhv = {};
+      const execsByPhv  = {};
+      const snapsByPhv  = {};
+      rows.forEach(r => {
+        const k = String(r.plan_hash_value);
+        const et = Number(r.avg_etime) || 0;
+        const ex = Number(r.execs)     || 0;
+        totalsByPhv[k] = (totalsByPhv[k] || 0) + et * ex;
+        execsByPhv[k]  = (execsByPhv[k]  || 0) + ex;
+        snapsByPhv[k]  = (snapsByPhv[k]  || 0) + 1;
+      });
+      const pieLabels = distinct.map((p, i) => 'Plan ' + (i + 1) + ' (PHV ' + p + ')');
+      const pieValues = distinct.map(p => totalsByPhv[p] || 0);
+      const pieColors = distinct.map(p => phvColors[p]);
+      const pieCustom = distinct.map(p => {
+        const total = totalsByPhv[p] || 0;
+        const ex    = execsByPhv[p]  || 0;
+        const sn    = snapsByPhv[p]  || 0;
+        const avg   = ex > 0 ? total / ex : 0;
+        return '<br>' + fmtNum(total, 3) + 's total · ' +
+                     fmtNum(ex) + ' execs · ' +
+                     sn + ' snap(s) · ' +
+                     fmtNum(avg, 4) + 's avg';
+      });
+
+      const pieTrace = {
+        type: 'pie',
+        labels: pieLabels,
+        values: pieValues,
+        marker: {
+          colors: pieColors,
+          line: { color: 'rgba(255,255,255,.35)', width: 2 },
+        },
+        pull: 0.04,
+        sort: false,
+        direction: 'clockwise',
+        rotation: 0,
+        textinfo: 'percent',
+        textposition: 'inside',
+        textfont: { color: '#ffffff', size: 13, family: 'Inter, system-ui, sans-serif' },
+        insidetextorientation: 'horizontal',
+        hovertemplate: '<b>%{label}</b><br>%{value:.3f}s%{customdata}<extra></extra>',
+        customdata: pieCustom,
+        hole: 0.35,
+      };
+      const pieLayout = Object.assign({}, DARK, {
+        font: { color: themeFontColor() },
+        showlegend: true,
+        legend: { orientation: 'h', y: -0.05, font: { color: themeFontColor() } },
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor:  'rgba(0,0,0,0)',
+        margin: { t: 16, b: 60, l: 8, r: 8 },
+        annotations: [{
+          text: '<b>Total<br>time</b><br><span style="font-size:11px">' +
+                fmtNum(pieValues.reduce((a,b)=>a+b, 0), 3) + 's</span>',
+          showarrow: false,
+          font: { color: themeFontColor(), size: 14, family: 'Inter, system-ui, sans-serif' },
+          x: 0.5, y: 0.5, xref: 'paper', yref: 'paper',
+        }],
+      });
+      Plotly.react(document.getElementById('phv-chart'),
+        [pieTrace], pieLayout,
+        { displayModeBar: true, responsive: true });
+
+      // ----- Chart 2: Companion bar chart of run time, sorted high→low -----
+      // Sorted so the slowest snapshot jumps out first.
+      const sortedRows = rows.slice().sort((a, b) => Number(b.avg_etime) - Number(a.avg_etime));
+      const etimeTrace = {
+        type: 'bar',
+        x: sortedRows.map(r => 'Snap ' + r.snap_id + ' · N' + r.node),
+        y: sortedRows.map(r => Number(r.avg_etime) || 0),
+        marker: {
+          color: sortedRows.map(r => phvColors[String(r.plan_hash_value)]),
+          line: { color: 'rgba(255,255,255,.55)', width: 1 },
+        },
+        text: sortedRows.map(r => 'Plan ' + (phvToY[String(r.plan_hash_value)] + 1) +
+                                     ' (PHV ' + r.plan_hash_value + ')<br>' +
+                                     r.execs + ' execs'),
+        hovertemplate: '<b>%{x}</b><br>%{y:.3f}s<br>%{text}<extra></extra>',
+      };
+      Plotly.react(document.getElementById('etime-chart'),
+        [etimeTrace], Object.assign({}, DARK, {
+          font: { color: themeFontColor() },
+          yaxis: { title: 'avg run time (s)', rangemode: 'tozero' },
+          xaxis: { title: 'Slowest snapshots first' },
+        }),
+        { displayModeBar: true, responsive: true });
+
+      // ----- Plan change summary cards -----
+      const changeWrap = document.getElementById('plan-changes-list');
+      if (planChanges.length) {
+        let html = '';
+        planChanges.forEach(c => {
+          html += '<div class="change-card">' +
+                    '<div class="change-title">' +
+                      '<span class="change-pill">CHG</span>' +
+                      'Node ' + c.node + ' · Snap ' + c.snap_id + ' · ' + (c.begin_interval_time || '') +
+                    '</div>' +
+                    '<div class="change-body">' +
+                      '<code>' + c.from_phv + '</code> → <code>' + c.to_phv + '</code>' +
+                    '</div>' +
+                  '</div>';
+        });
+        changeWrap.innerHTML = html;
+      } else {
+        changeWrap.innerHTML = '<div class="empty">No plan hash value changes detected — this SQL has used the same plan since it first appeared in AWR.</div>';
+      }
+
+      // ----- Detail table (eDB360 set lines 155 format) -----
+      let html = '<table><thead><tr>' +
+                 '<th>SNAP_ID</th><th>NODE</th><th>BEGIN_INTERVAL_TIME</th>' +
+                 '<th>PLAN_HASH_VALUE</th><th>EXECS</th>' +
+                 '<th class="num">AVG_ETIME (s)</th><th class="num">AVG_LIO</th>' +
+                 '<th>STARTUP_TIME</th><th>CHG</th>' +
+                 '</tr></thead><tbody>';
+      rows.forEach(r => {
+        const cls = r.plan_change ? 'phv-change' : '';
+        const pill = r.plan_change ? '<span class="change-pill">CHG</span>' :
+                                     '<span class="change-pill pill-ok">OK</span>';
+        html += '<tr class="' + cls + '">' +
+                '<td>' + r.snap_id + '</td>' +
+                '<td>' + r.node + '</td>' +
+                '<td>' + (r.begin_interval_time || '') + '</td>' +
+                '<td>' + r.plan_hash_value + '</td>' +
+                '<td>' + fmtNum(r.execs) + '</td>' +
+                '<td class="num">' + fmtNum(r.avg_etime, 3) + '</td>' +
+                '<td class="num">' + fmtNum(r.avg_lio, 1) + '</td>' +
+                '<td>' + (r.startup_time || '') + '</td>' +
+                '<td>' + pill + '</td>' +
+                '</tr>';
+      });
+      html += '</tbody></table>';
+      document.getElementById('table').innerHTML = html;
+    }
+    // Load the SQL text
+    async function loadSqlText() {
+      try {
+        const r = await fetch('/api/sql/text?sql_id=' + encodeURIComponent(SQL_ID) +
+                              '&container=' + encodeURIComponent(CONTAINER));
+        if (!r.ok) return;
+        const j = await r.json();
+        if (j && j.sql_text) {
+          document.getElementById('sql-text').textContent = j.sql_text;
+        } else {
+          document.getElementById('sql-text').textContent = '(no SQL text returned)';
+        }
+      } catch (e) {
+        document.getElementById('sql-text').textContent = '(failed to load SQL text: ' + e + ')';
+      }
+    }
+    load();
+    loadSqlText();
+
+    // Build the 3D plan-change flowchart at the top of the page
+    (function renderFlowChart() {
+      const stage = document.getElementById('plan-flow-chart');
+      if (!stage) return;
+      const nodes = [
+        { x: 8,  icon: '🗄️', label: 'DBA_HIST_SQLSTAT' },
+        { x: 30, icon: '🔍',  label: 'Snapshot diff' },
+        { x: 52, icon: '📊', label: 'PHV timeline' },
+        { x: 74, icon: '⚖️',  label: 'Plan change' },
+        { x: 94, icon: '🎯', label: 'Tune / Force' },
+      ];
+      stage.innerHTML = '<div class="flow-stage">' +
+        nodes.map(n => `<div class="flow-node" style="left:${n.x}%"><span class="ico">${n.icon}</span>${n.label}</div>`).join('') +
+        nodes.slice(0, -1).map(n => `<div class="flow-arrow" style="left:${n.x+8}%; width:${(nodes[nodes.indexOf(n)+1].x - n.x - 8) - 1}%"></div>`).join('') +
+        '</div>';
+      // Pulse the "PHV timeline" node once data has loaded
+      setTimeout(() => {
+        const phvNode = stage.querySelectorAll('.flow-node')[2];
+        if (phvNode) phvNode.classList.add('active');
+      }, 600);
+    })();
+
+    // ============================================================
+    // SQL Tuning Advisor (DBMS_SQLTUNE) — same workflow as OEM
+    // ============================================================
+    const STA_ENDPOINT = '/api/sql/tuning_advisor';
+    const STA_ACTION_ENDPOINT = '/api/sql/tuning_advisor';
+
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return '';
+      return String(s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function setStaStatus(msg, isError) {
+      const el = document.getElementById('sta-status');
+      el.textContent = msg || 'idle';
+      el.style.color = isError ? '#f85149' : '#8b949e';
+    }
+    function setStaBusy(busy) {
+      const btn = document.getElementById('sta-run-btn');
+      btn.disabled = !!busy;
+      btn.textContent = busy ? '⏳ Running…' : '▶ Run Tuning Advisor';
+    }
+
+    function renderStaResult(payload) {
+      const wrap = document.getElementById('sta-result');
+      if (!payload) { wrap.innerHTML = ''; return; }
+
+      // ----- Error case -----
+      if (payload.error) {
+        wrap.innerHTML = '<div class="finding kind-finding">' +
+                         '<div class="finding-head"><span class="badge badge-finding">ERROR</span>' +
+                         '<span>' + escapeHtml(payload.error) + '</span></div>' +
+                         (payload.task_name
+                           ? '<div class="finding-body">Task: <code>' + escapeHtml(payload.task_name) + '</code></div>'
+                           : '') +
+                         '</div>';
+        return;
+      }
+
+      // ----- Success case -----
+      const findings = payload.findings || [];
+      const recs     = payload.recommendations || [];
+      const actions  = payload.actions || [];
+      const elapsed  = (payload.elapsed_sec !== undefined && payload.elapsed_sec !== null)
+                         ? ' · completed in ' + Number(payload.elapsed_sec).toFixed(2) + 's' : '';
+
+      // Header summary card
+      let html = '<div class="rec">' +
+                 '<div class="rec-head">' +
+                   '<span class="badge badge-info">TASK</span>' +
+                   '<span><code>' + escapeHtml(payload.task_name || '') + '</code></span>' +
+                   '<span class="sta-status">' + (findings.length + recs.length + actions.length) +
+                     ' item(s) — ' + findings.length + ' finding(s), ' +
+                     recs.length + ' recommendation(s), ' +
+                     actions.length + ' action(s)' + escapeHtml(elapsed) + '</span>' +
+                 '</div>' +
+                 '</div>';
+
+      // Findings (the "find" — what Oracle noticed)
+      if (findings.length) {
+        html += '<div style="margin-top: .5rem; font-size: .8rem; color: #8b949e; text-transform: uppercase; letter-spacing: .05em;">Findings</div>';
+        findings.forEach(f => {
+          html += '<div class="finding kind-finding">' +
+                    '<div class="finding-head">' +
+                      '<span class="badge badge-finding">FINDING ' + escapeHtml(f.id) + '</span>' +
+                      '<span>' + escapeHtml(f.type || 'INFORMATION') + '</span>' +
+                      '<span style="color:#8b949e;">rank ' + escapeHtml(f.rank) + '</span>' +
+                    '</div>' +
+                    '<div class="finding-body">' + escapeHtml(f.message || '') + '</div>' +
+                    (f.more_info
+                      ? '<div class="finding-body" style="color:#8b949e; font-size:.8rem; margin-top:.25rem;">' + escapeHtml(f.more_info) + '</div>'
+                      : '') +
+                  '</div>';
+        });
+      } else {
+        html += '<div class="finding kind-finding" style="border-left-color:#238636;">' +
+                  '<div class="finding-head">' +
+                    '<span class="badge badge-finding" style="background:#1a3a23; color:#3fb950;">OK</span>' +
+                    '<span>No findings reported — the optimizer did not find any obvious issues with this SQL.</span>' +
+                  '</div>' +
+                '</div>';
+      }
+
+      // Recommendations (the "fix" — what Oracle suggests you do)
+      if (recs.length) {
+        html += '<div style="margin-top: .75rem; font-size: .8rem; color: #8b949e; text-transform: uppercase; letter-spacing: .05em;">Recommendations</div>';
+        recs.forEach(r => {
+          html += '<div class="rec kind-recommendation">' +
+                    '<div class="rec-head">' +
+                      '<span class="badge badge-rec">REC ' + escapeHtml(r.id) + '</span>' +
+                      '<span>' + escapeHtml(r.type || '') + '</span>' +
+                      '<span style="color:#8b949e;">rank ' + escapeHtml(r.rank) +
+                        (r.benefit !== undefined && r.benefit !== null
+                          ? ' · benefit ' + Number(r.benefit).toFixed(2)
+                          : '') +
+                      '</span>' +
+                      '<div style="margin-left:auto; display:flex; gap:.25rem;">' +
+                        '<button class="sta-btn secondary" data-sta-action="accept"    data-rec-id="' + escapeHtml(r.id) + '">Accept</button>' +
+                        '<button class="sta-btn danger"    data-sta-action="reject"    data-rec-id="' + escapeHtml(r.id) + '">Reject</button>' +
+                        '<button class="sta-btn"           data-sta-action="implement" data-rec-id="' + escapeHtml(r.id) + '">Implement</button>' +
+                      '</div>' +
+                    '</div>' +
+                    (r.parent ? '<div class="rec-body" style="color:#8b949e; font-size:.78rem;">Parent rec: ' + escapeHtml(r.parent) + '</div>' : '') +
+                  '</div>';
+        });
+      }
+
+      // Actions (the "do" — the SQL to actually run, e.g. accept sql_profile)
+      if (actions.length) {
+        html += '<div style="margin-top: .75rem; font-size: .8rem; color: #8b949e; text-transform: uppercase; letter-spacing: .05em;">Actions</div>';
+        actions.forEach(a => {
+          html += '<div class="action kind-action">' +
+                    '<div class="action-head">' +
+                      '<span class="badge badge-action">ACTION ' + escapeHtml(a.id) +
+                        (a.action_id ? '.' + escapeHtml(a.action_id) : '') + '</span>' +
+                    '</div>' +
+                    (a.message ? '<div class="action-body">' + escapeHtml(a.message) + '</div>' : '') +
+                    (a.command
+                      ? '<details class="sta-section" style="margin-top:.3rem;">' +
+                          '<summary>SQL to run</summary>' +
+                          '<pre>' + escapeHtml(a.command) + '</pre>' +
+                        '</details>'
+                      : '') +
+                  '</div>';
+        });
+      }
+
+      // Full formatted report (collapsed)
+      if (payload.report) {
+        html += '<details class="sta-section">' +
+                  '<summary>Full STA report (' + payload.report.length.toLocaleString() + ' chars · ' + (payload.report_format || 'TEXT') + ')</summary>' +
+                  '<pre>' + escapeHtml(payload.report) + '</pre>' +
+                '</details>';
+      }
+
+      wrap.innerHTML = html;
+
+      // Wire up Accept/Reject/Implement buttons (event delegation on the
+      // result wrapper so we don't have to rebind after every re-render).
+      wrap.querySelectorAll('button[data-sta-action]').forEach(btn => {
+        btn.addEventListener('click', () => runStaAction(btn));
+      });
+    }
+
+    async function runStaAction(btn) {
+      const action = btn.dataset.staAction;
+      const recId  = btn.dataset.recId;
+      const taskName = (document.getElementById('sta-result')
+                         .querySelector('.rec code') || {}).textContent || '';
+      if (!taskName) {
+        setStaStatus('No active STA task — run the advisor first.', true);
+        return;
+      }
+      btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = '⏳ ' + oldText;
+      try {
+        const r = await fetch(STA_ACTION_ENDPOINT + '/' + action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            task_name: taskName,
+            rec_id: parseInt(recId, 10),
+            container: CONTAINER,
+          }),
+        });
+        const j = await r.json();
+        if (!r.ok || j.error) {
+          setStaStatus(action.toUpperCase() + ' failed: ' + (j.error || ('HTTP ' + r.status)), true);
+        } else {
+          setStaStatus(action.toUpperCase() + ' rec ' + recId + ' OK');
+        }
+      } catch (e) {
+        setStaStatus(action.toUpperCase() + ' failed: ' + e, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function runSta() {
+      const taskNameEl = document.getElementById('sta-run-btn');
+      const scope   = document.getElementById('sta-scope').value;
+      const timeLim = parseInt(document.getElementById('sta-time-limit').value, 10) || 60;
+      const fmt     = document.getElementById('sta-fmt').value;
+
+      setStaBusy(true);
+      setStaStatus('creating tuning task…');
+      try {
+        const r = await fetch(STA_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sql_id: SQL_ID,
+            container: CONTAINER,
+            scope: scope,
+            time_limit_sec: timeLim,
+            report_format: fmt,
+            task_name: 'sta_' + SQL_ID + '_' + Date.now(),
+          }),
+        });
+        const j = await r.json();
+        if (!r.ok || j.error) {
+          setStaStatus((j.error || ('HTTP ' + r.status)), true);
+        } else {
+          setStaStatus('done — ' + (j.findings || []).length + ' finding(s)');
+        }
+        renderStaResult(j);
+      } catch (e) {
+        setStaStatus(String(e), true);
+        renderStaResult({ error: String(e) });
+      } finally {
+        setStaBusy(false);
+      }
+    }
+
+    document.getElementById('sta-run-btn').addEventListener('click', runSta);
+
+    // -----------------------------------------------------------------
+    // Force Plan / Flush SQL — Carlos Sierra COE technique
+    // -----------------------------------------------------------------
+    const PLANS_ENDPOINT  = '/api/sql/plans';
+    const FORCE_ENDPOINT  = '/api/sql/plan_force';
+    const FLUSH_ENDPOINT  = '/api/sql/plan_flush';
+
+    function setForceStatus(msg, isError) {
+      const el = document.getElementById('force-plan-status');
+      el.textContent = msg;
+      el.style.color = isError ? '#f85149' : '#8b949e';
+    }
+
+    function escapeHtmlLocal(s) {
+      if (s === null || s === undefined) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderForceSteps(steps) {
+      if (!steps || !steps.length) return '';
+      return '<ol class="force-steps">' +
+        steps.map(s => '<li>' + escapeHtmlLocal(s) + '</li>').join('') +
+        '</ol>';
+    }
+
+    function renderForceResult(payload) {
+      const wrap = document.getElementById('force-plan-result');
+      if (payload.error) {
+        wrap.innerHTML = '<div class="error">❌ ' + escapeHtmlLocal(payload.error) + '</div>'
+          + renderForceSteps(payload.steps);
+        return;
+      }
+      let html = '<div class="ok" style="color:#3fb950;">✅ Profile '
+        + '<code>' + escapeHtmlLocal(payload.profile_name) + '</code> created.';
+      if (payload.verified) {
+        html += '  Status <strong>' + escapeHtmlLocal(payload.verified.status) + '</strong>, '
+          + 'force_matching = <strong>' + payload.verified.force_matching + '</strong>';
+      }
+      html += '</div>';
+      html += '<div class="meta" style="font-size:.78rem; color:#8b949e; margin: .35rem 0;">'
+        + '  sql_id: <code>' + escapeHtmlLocal(payload.sql_id) + '</code>'
+        + '  ·  plan: <code>' + payload.plan_hash_value + '</code>'
+        + '  ·  hints: <code>' + (payload.hints_count || 0) + '</code>'
+        + '  ·  other_xml: <code>' + escapeHtmlLocal(payload.other_xml_source || '?') + '</code>'
+        + '</div>';
+      html += renderForceSteps(payload.steps);
+      if (payload.sample_hints && payload.sample_hints.length) {
+        html += '<details class="sta-section"><summary>Sample hints ('
+          + (payload.hints_count || payload.sample_hints.length) + ' total)</summary><pre>'
+          + escapeHtmlLocal(payload.sample_hints.join('\n')) + '</pre></details>';
+      }
+      wrap.innerHTML = html;
+    }
+
+    function renderFlushResult(payload) {
+      const wrap = document.getElementById('force-plan-result');
+      let html = '<div class="card" style="background:#0d1117; margin-top: .5rem;">'
+        + '<h2 style="font-size:.9rem;">Flush result</h2>';
+      if (payload.error) {
+        html += '<div class="error">❌ ' + escapeHtmlLocal(payload.error) + '</div>';
+      } else {
+        html += '<div class="meta" style="font-size:.78rem;">'
+          + 'executed: <strong>' + (payload.executed || 0) + '</strong>'
+          + '  ·  rows: <strong>' + (payload.rows || []).length + '</strong>'
+          + '</div>';
+        if (payload.dbms_output && payload.dbms_output.length) {
+          html += '<pre>' + escapeHtmlLocal(payload.dbms_output.join('\n')) + '</pre>';
+        }
+        if (payload.errors && payload.errors.length) {
+          html += '<div class="error">' + escapeHtmlLocal(payload.errors.join('\n')) + '</div>';
+        }
+        if ((!payload.dbms_output || !payload.dbms_output.length)
+            && (!payload.errors || !payload.errors.length)) {
+          html += '<div class="meta" style="font-size:.78rem; color:#8b949e;">'
+            + '(flush_sql completed with no output — cursor is no longer in v$sql)</div>';
+        }
+      }
+      html += '</div>';
+      wrap.insertAdjacentHTML('beforeend', html);
+    }
+
+    async function loadPlanList() {
+      const sel = document.getElementById('force-plan-select');
+      sel.innerHTML = '<option>Loading plans…</option>';
+      try {
+        const r = await fetch(PLANS_ENDPOINT
+          + '?sql_id=' + encodeURIComponent(SQL_ID)
+          + '&container=' + encodeURIComponent(CONTAINER));
+        const j = await r.json();
+        if (j.error || !j.rows || !j.rows.length) {
+          sel.innerHTML = '<option>(no plans found)</option>';
+          setForceStatus('no plans with outline hints available', true);
+          return;
+        }
+        const phvIdx = j.columns.indexOf('plan_hash_value');
+        const srcIdx = j.columns.indexOf('source');
+        const etIdx  = j.columns.indexOf('avg_etime_secs');
+        const exIdx  = j.columns.indexOf('execs');
+        // Build a stable ordering: memory first, then AWR; dedupe by plan.
+        const seen = new Set();
+        const dedup = [];
+        for (const row of j.rows) {
+          const phv = row[phvIdx];
+          if (seen.has(phv)) continue;
+          seen.add(phv);
+          dedup.push(row);
+        }
+        const opts = dedup.map(row => {
+          const phv = row[phvIdx];
+          const src = row[srcIdx];
+          const et  = row[etIdx] != null ? Number(row[etIdx]).toFixed(4) + 's' : '-';
+          const ex  = row[exIdx] != null ? row[exIdx] : 0;
+          return '<option value="' + phv + '">'
+            + phv + '  ·  ' + src + '  ·  ' + ex + ' exec  ·  ' + et + ' avg etime'
+            + '</option>';
+        });
+        sel.innerHTML = opts.join('');
+        setForceStatus('found ' + dedup.length + ' plan(s)');
+      } catch (e) {
+        sel.innerHTML = '<option>(error loading plans)</option>';
+        setForceStatus('plans error: ' + e, true);
+      }
+    }
+
+    async function runForcePlan() {
+      const btn = document.getElementById('force-plan-btn');
+      const flushBtn = document.getElementById('force-flush-btn');
+      const sel = document.getElementById('force-plan-select');
+      const phv = sel.value;
+      if (!phv || phv.indexOf(' ') >= 0 || phv === 'Loading plans…' || phv === '(no plans found)') {
+        setForceStatus('pick a plan first', true);
+        return;
+      }
+      const forceMatch = document.getElementById('force-plan-match').checked;
+      btn.disabled = true;
+      flushBtn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = '⏳ Forcing…';
+      setForceStatus('creating SQL Profile for plan ' + phv + '…');
+      document.getElementById('force-plan-result').innerHTML = '';
+      try {
+        const r = await fetch(FORCE_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sql_id: SQL_ID,
+            plan_hash_value: parseInt(phv, 10),
+            force_match: forceMatch,
+            container: CONTAINER,
+          }),
+        });
+        const j = await r.json();
+        renderForceResult(j);
+        if (j.ok) {
+          setForceStatus('profile created — flushing shared pool…');
+          await runFlush(true);
+          setForceStatus('force + flush complete for plan ' + phv);
+        } else {
+          setForceStatus('force failed: ' + (j.error || 'unknown'), true);
+        }
+      } catch (e) {
+        setForceStatus('force failed: ' + e, true);
+        renderForceResult({ error: String(e) });
+      } finally {
+        btn.disabled = false;
+        flushBtn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function runFlush(silent) {
+      const flushBtn = document.getElementById('force-flush-btn');
+      const oldText = flushBtn.textContent;
+      flushBtn.disabled = true;
+      flushBtn.textContent = '⏳ Flushing…';
+      if (!silent) setForceStatus('flushing shared pool…');
+      try {
+        const r = await fetch(FLUSH_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sql_id: SQL_ID,
+            container: CONTAINER,
+          }),
+        });
+        const j = await r.json();
+        renderFlushResult(j);
+        if (!silent) {
+          if (j.error) {
+            setForceStatus('flush failed: ' + j.error, true);
+          } else {
+            setForceStatus('flush complete — ' + (j.executed || 0) + ' stmt(s) executed');
+          }
+        }
+      } catch (e) {
+        if (!silent) setForceStatus('flush failed: ' + e, true);
+        renderFlushResult({ error: String(e) });
+      } finally {
+        flushBtn.disabled = false;
+        flushBtn.textContent = oldText;
+      }
+    }
+
+    document.getElementById('force-plan-btn').addEventListener('click', runForcePlan);
+    document.getElementById('force-flush-btn').addEventListener('click', () => runFlush(false));
+    loadPlanList();
+
+    // -----------------------------------------------------------------
+    // DBMS_XPLAN.DISPLAY_CURSOR — live execution plan for a SQL_ID
+    // -----------------------------------------------------------------
+    const DPC_CHILDREN_ENDPOINT = '/api/sql/cursor_children';
+    const DPC_DISPLAY_ENDPOINT  = '/api/sql/display_cursor';
+
+    function setDpcStatus(msg, isError) {
+      const el = document.getElementById('dpc-status');
+      el.textContent = msg;
+      el.style.color = isError ? '#f85149' : '#8b949e';
+    }
+
+    function renderDpcResult(payload) {
+      const wrap = document.getElementById('dpc-result');
+      if (payload.error) {
+        wrap.innerHTML = '<div class="error">❌ ' + escapeHtmlLocal(payload.error) + '</div>';
+        return;
+      }
+      const lines = payload.rows || [];
+      const meta = '<div class="meta" style="font-size:.78rem; color:#8b949e; margin: .25rem 0 .5rem;">'
+        + '  sql_id: <code>' + escapeHtmlLocal(payload.sql_id) + '</code>'
+        + '  ·  child: <code>' + (payload.child_number ?? 0) + '</code>'
+        + '  ·  source: <code>' + escapeHtmlLocal(payload.source || 'memory') + '</code>'
+        + '  ·  format: <code>' + escapeHtmlLocal(payload.format || '') + '</code>'
+        + '  ·  lines: <code>' + (lines.length) + '</code>'
+        + '</div>';
+      if (!lines.length) {
+        wrap.innerHTML = meta + '<div class="meta" style="color:#8b949e;">(no rows returned)</div>';
+        return;
+      }
+      // Use a <pre> so Oracle's columnar layout is preserved verbatim.
+      const text = lines.map(l => l == null ? '' : String(l)).join('\n');
+      wrap.innerHTML = meta + '<details class="sta-section" open>'
+        + '<summary>Plan output (' + lines.length + ' line(s))</summary>'
+        + '<pre style="white-space: pre;">' + escapeHtmlLocal(text) + '</pre>'
+        + '</details>';
+    }
+
+    async function loadDpcChildren() {
+      const sel = document.getElementById('dpc-child-select');
+      sel.innerHTML = '<option>Loading child cursors…</option>';
+      try {
+        const r = await fetch(DPC_CHILDREN_ENDPOINT
+          + '?sql_id=' + encodeURIComponent(SQL_ID)
+          + '&container=' + encodeURIComponent(CONTAINER));
+        const j = await r.json();
+        if (j.error || !j.rows || !j.rows.length) {
+          sel.innerHTML = '<option value="0">child 0 (default)</option>';
+          if (j.source === 'awr_fallback') {
+            setDpcStatus('cursor not in shared pool — AWR fallback (child 0)', true);
+          } else if (j.error) {
+            setDpcStatus('children error: ' + j.error, true);
+          } else {
+            setDpcStatus('no child cursors found, defaulting to 0');
+          }
+          return;
+        }
+        const cIdx = j.columns.indexOf('child_number');
+        const pIdx = j.columns.indexOf('plan_hash_value');
+        const eIdx = j.columns.indexOf('executions');
+        const etIdx = j.columns.indexOf('elapsed_time');
+        const opts = j.rows.map(row => {
+          const child = row[cIdx];
+          const phv = row[pIdx];
+          const ex  = row[eIdx] != null ? row[eIdx] : 0;
+          const et  = row[etIdx] != null ? Number(row[etIdx]) : 0;
+          const etLabel = isNaN(et) || et === 0 ? ''
+            : ' · ' + (et / 1e6).toFixed(3) + 's total';
+          return '<option value="' + child + '">'
+            + 'child ' + child + '  ·  PHV ' + phv
+            + '  ·  ' + ex + ' exec' + etLabel
+            + '</option>';
+        });
+        sel.innerHTML = opts.join('');
+        setDpcStatus(j.rows.length + ' child cursor(s) in memory');
+      } catch (e) {
+        sel.innerHTML = '<option value="0">child 0 (default)</option>';
+        setDpcStatus('children error: ' + e, true);
+      }
+    }
+
+    async function runDpc() {
+      const btn  = document.getElementById('dpc-run-btn');
+      const sel  = document.getElementById('dpc-child-select');
+      const fmt  = document.getElementById('dpc-format').value;
+      const child = parseInt(sel.value, 10);
+      if (isNaN(child)) {
+        setDpcStatus('pick a child cursor first', true);
+        return;
+      }
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ Displaying…';
+      setDpcStatus('fetching DBMS_XPLAN.DISPLAY_CURSOR…');
+      try {
+        const r = await fetch(DPC_DISPLAY_ENDPOINT
+          + '?sql_id=' + encodeURIComponent(SQL_ID)
+          + '&child_number=' + child
+          + '&format=' + encodeURIComponent(fmt)
+          + '&container=' + encodeURIComponent(CONTAINER));
+        const j = await r.json();
+        renderDpcResult(j);
+        if (j.error) {
+          setDpcStatus('failed: ' + j.error, true);
+        } else {
+          setDpcStatus('done — ' + (j.lines || 0) + ' line(s) from ' + (j.source || 'memory'));
+        }
+      } catch (e) {
+        setDpcStatus('failed: ' + e, true);
+        renderDpcResult({ error: String(e) });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    document.getElementById('dpc-run-btn').addEventListener('click', runDpc);
+    loadDpcChildren();
+
+    // ---- Theme toggle + maximize bootstrap (shared with dashboard) ----
+    (function themeAndMax() {
+      const html = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem('om.theme'); } catch (_) {}
+      if (savedTheme !== 'light' && savedTheme !== 'dark') savedTheme = 'dark';
+      applyTheme(savedTheme);
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = (html.getAttribute('data-theme') === 'light') ? 'dark' : 'light';
+          applyTheme(next);
+          try { localStorage.setItem('om.theme', next); } catch (_) {}
+        });
+      }
+      function applyTheme(t) {
+        html.setAttribute('data-theme', t);
+        if (themeBtn) {
+          themeBtn.textContent = t === 'light' ? '☀️' : '🌙';
+          themeBtn.title = t === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+        }
+      }
+      // Maximize/restore cards (CSS handles the actual positioning)
+      let currentMax = null;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.max-btn');
+        if (btn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const card = btn.closest('.card');
+          if (!card) return;
+          if (currentMax === card) { restoreMax(); return; }
+          if (currentMax) restoreMax();
+          currentMax = card;
+          card.classList.add('maximized');
+          btn.textContent = '⤡';
+          btn.title = 'Restore';
+          setTimeout(() => {
+            card.querySelectorAll('.chart').forEach((el) => {
+              try { Plotly.Plots.resize(el); } catch (_) {}
+            });
+          }, 40);
+        }
+      });
+      function restoreMax() {
+        if (!currentMax) return;
+        currentMax.classList.remove('maximized');
+        const btn = currentMax.querySelector('.max-btn');
+        if (btn) { btn.textContent = '⛶'; btn.title = 'Maximize'; }
+        const card = currentMax;
+        currentMax = null;
+        setTimeout(() => {
+          card.querySelectorAll('.chart').forEach((el) => {
+            try { Plotly.Plots.resize(el); } catch (_) {}
+          });
+        }, 40);
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && currentMax) restoreMax();
+      });
+    })();
+  </script>
+{% include "_chat_widget.html" %}
+</body>
+</html>

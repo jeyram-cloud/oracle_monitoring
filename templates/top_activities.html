@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Top Activities · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#8b949e; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --card-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.05) inset,0 4px 8px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.55);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+      --code-bg:#0a0d12;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#57606a; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 8px 24px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 12px rgba(31,35,40,.10),0 20px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+      --code-bg:#f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed; }
+
+    /* ----------- Top bar ----------- */
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .65rem 1.1rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.02rem;
+                          background: var(--grad-accent); -webkit-background-clip: text;
+                          background-clip: text; color: transparent; }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .82rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .35rem .5rem; font-size: .82rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                              border: 1px solid var(--border); border-radius: 6px;
+                              padding: .35rem .55rem; cursor: pointer; font-size: .9rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ----------- Layout: sidebar (left) + main (right) ----------- */
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 1rem;
+              padding: 1rem; max-width: 1600px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 10px; padding: .8rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4rem; max-height: calc(100vh - 5rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .5rem 0; font-size: .78rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1rem; }
+    .sidebar .group label { display: block; font-size: .75rem; color: var(--fg-dim);
+                             margin: .3rem 0 .15rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: .3rem .45rem; font-size: .82rem;
+    }
+    .sidebar .group .row { display: flex; gap: .35rem; }
+    .sidebar .group .row > * { flex: 1; }
+    .sidebar .btn { width: 100%; padding: .5rem .6rem; border: 1px solid var(--border);
+                    background: var(--bg-1); color: var(--fg);
+                    border-radius: 6px; cursor: pointer; font-size: .82rem; }
+    .sidebar .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sidebar .btn.primary { background: var(--grad-accent);
+                             color: white; border: none; font-weight: 600; }
+    .sidebar .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .sidebar .status { font-size: .72rem; color: var(--fg-dim); margin-top: .35rem;
+                        padding: .3rem .5rem; background: var(--bg-1);
+                        border-radius: 4px; border: 1px solid var(--border-soft); }
+    .sidebar .status.ok { color: var(--good); border-color: var(--good); }
+    .sidebar .status.err { color: var(--bad); border-color: var(--bad); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    /* ----------- Cards (3D + light/dark aware) ----------- */
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 12px; padding: 1rem 1.1rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .18; pointer-events: none; }
+    .card:hover { box-shadow: var(--card-shadow-hi); border-color: var(--accent); }
+    .card.maxed { position: fixed; inset: 1.5rem; z-index: 50;
+                   box-shadow: var(--card-shadow-hi);
+                   width: auto !important; height: auto !important; }
+    .card-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .7rem;
+                 position: relative; z-index: 1; }
+    .card-head .title { font-size: 1rem; font-weight: 600; }
+    .card-head .meta { font-size: .75rem; color: var(--fg-dim); }
+    .card-head .spacer { flex: 1; }
+    .card-head .max-btn { background: var(--bg-1); color: var(--fg-dim);
+                          border: 1px solid var(--border); border-radius: 5px;
+                          padding: .15rem .4rem; cursor: pointer; font-size: .75rem; }
+    .card-head .max-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .card-body { position: relative; z-index: 1; }
+
+    /* ----------- Chart wrapper (3D pie shadow + ::before highlight) ----------- */
+    .chart { width: 100%; min-height: 360px; position: relative; }
+    .chart::before { content: ""; position: absolute; inset: 0;
+                      background: radial-gradient(80% 50% at 50% 0%,
+                                                  var(--accent-glow) 0%, transparent 70%);
+                      opacity: .35; pointer-events: none; }
+    .pie-shadow { position: absolute; left: 50%; top: 52%;
+                  transform: translate(-50%, -50%);
+                  width: 220px; height: 220px; border-radius: 50%;
+                  background: radial-gradient(circle, rgba(0,0,0,.4) 0%, transparent 70%);
+                  filter: blur(14px); pointer-events: none; z-index: 0; }
+    .waits-legend { display: flex; flex-wrap: wrap; gap: .35rem .6rem;
+                    margin-top: .4rem; padding: .3rem 0; }
+    .waits-legend .waits-chip { display: inline-flex; align-items: center; gap: .3rem;
+                                 font-size: .72rem; color: var(--fg-dim);
+                                 background: var(--bg-1); border: 1px solid var(--border-soft);
+                                 border-radius: 999px; padding: .15rem .55rem .15rem .35rem; }
+    .waits-legend .waits-chip i { display: inline-block; width: 10px; height: 10px;
+                                    border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.4) inset; }
+
+    /* ----------- SQL table ----------- */
+    .sql-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    .sql-table thead th { position: sticky; top: 0; z-index: 1;
+                          background: var(--bg-1); color: var(--fg-dim);
+                          font-weight: 600; text-transform: uppercase;
+                          letter-spacing: .05em; font-size: .72rem;
+                          border-bottom: 1px solid var(--border);
+                          padding: .5rem .6rem; text-align: left; cursor: pointer;
+                          white-space: nowrap; }
+    .sql-table thead th .arrow { color: var(--accent); margin-left: .3rem; }
+    .sql-table tbody tr { border-bottom: 1px solid var(--border-soft);
+                          transition: background .12s ease; }
+    .sql-table tbody tr:hover { background: var(--bg-1); }
+    .sql-table tbody td { padding: .4rem .6rem; vertical-align: top; }
+    .sql-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .sql-table tbody td.lob { max-width: 380px; word-break: break-word; }
+    .sql-table .pct-bar { display: inline-block; height: 6px; border-radius: 3px;
+                          background: var(--grad-accent); vertical-align: middle;
+                          margin-right: .35rem; }
+    .sql-table a.sqlid { color: var(--accent); text-decoration: none;
+                         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                         font-size: .78rem; }
+    .sql-table a.sqlid:hover { text-decoration: underline; }
+    .sql-table .phv { color: var(--fg-mute); font-family: ui-monospace, monospace; font-size: .75rem; }
+
+    .empty { padding: 2rem; text-align: center; color: var(--fg-dim);
+             border: 1px dashed var(--border); border-radius: 8px; }
+    .err { padding: 1rem; background: rgba(248,81,73,.10); border: 1px solid var(--bad);
+           color: var(--bad); border-radius: 6px; font-family: ui-monospace, monospace;
+           font-size: .82rem; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">⚡ Top Activities</span>
+    <span class="crumbs"><a href="/">Dashboard</a> · /top · <a href="/partitions?container={{ container }}">Partitions</a> · <a href="/alert_log?container={{ container }}">Alert Log</a></span>
+    <span class="spacer"></span>
+    <select id="topbar-container">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>
+          {{ c.display_name }}{% if c.docker_name %} ({{ c.docker_name }}){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <button id="refresh-btn" class="icon-btn" title="Refresh now">🔄</button>
+    <button id="theme-toggle" class="icon-btn" title="Toggle light/dark">🌙</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <h3>Filters</h3>
+      <div class="group">
+        <label>Container</label>
+        <select id="f-container">
+          {% for c in containers %}
+            <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>
+              {{ c.display_name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="group">
+        <label>Time window</label>
+        <select id="f-minutes">
+          <option value="5">last 5 min</option>
+          <option value="15" selected>last 15 min</option>
+          <option value="30">last 30 min</option>
+          <option value="60">last 1 hour</option>
+          <option value="180">last 3 hours</option>
+          <option value="1440">last 24 hours</option>
+        </select>
+      </div>
+      <div class="group">
+        <label>Top N</label>
+        <div class="row">
+          <select id="f-top-waits">
+            <option>10</option><option selected>15</option><option>20</option>
+          </select>
+          <select id="f-top-sqls">
+            <option>15</option><option selected>20</option><option>50</option>
+          </select>
+        </div>
+      </div>
+      <div class="group">
+        <button id="apply-btn" class="btn primary">Apply filters</button>
+      </div>
+
+      <h3>Auto-refresh</h3>
+      <div class="group">
+        <select id="f-refresh">
+          <option value="0">off</option>
+          <option value="5">5s</option>
+          <option value="15" selected>15s</option>
+          <option value="30">30s</option>
+          <option value="60">1m</option>
+        </select>
+      </div>
+      <div id="status" class="status">idle</div>
+    </aside>
+
+    <main class="main">
+      <section class="card" id="card-waits">
+        <div class="card-head">
+          <div class="title">⏳ Top Wait Classes (ASH)</div>
+          <div class="meta" id="waits-meta">last 15 min</div>
+          <span class="spacer"></span>
+          <button class="max-btn" data-card="card-waits" title="Maximize">⛶</button>
+        </div>
+        <div class="card-body">
+          <div id="waits-chart" class="chart">
+            <div class="pie-shadow" id="waits-shadow"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="card-sqls">
+        <div class="card-head">
+          <div class="title">📊 Top SQL — Elapsed Time</div>
+          <div class="meta" id="sqls-meta">last 15 min</div>
+          <span class="spacer"></span>
+          <button class="max-btn" data-card="card-sqls" title="Maximize">⛶</button>
+        </div>
+        <div class="card-body">
+          <div id="sqls-table-wrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const CONTAINER = {{ container|tojson }};
+    const urlParams = new URLSearchParams(window.location.search);
+    let   minutes   = parseInt(urlParams.get('minutes') || '15', 10);
+    let   topWaits  = parseInt(urlParams.get('top_waits') || '15', 10);
+    let   topSqls   = parseInt(urlParams.get('top_sqls')  || '20', 10);
+    let   autoSec   = parseInt(urlParams.get('refresh')   || '15', 10);
+    let   container = (urlParams.get('container') || CONTAINER || '').toLowerCase();
+
+    const $ = id => document.getElementById(id);
+
+    // Theme toggle
+    (function themeBootstrap() {
+      const html = document.documentElement;
+      const themeBtn = $('theme-toggle');
+      let saved = null;
+      try { saved = localStorage.getItem('om.top.theme'); } catch (_) {}
+      if (saved !== 'light' && saved !== 'dark') saved = 'dark';
+      applyTheme(saved);
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          applyTheme(next);
+          try { localStorage.setItem('om.top.theme', next); } catch (_) {}
+          renderWaits(window.__lastWaits || []);
+          renderSqls(window.__lastSqls  || []);
+        });
+      }
+      function applyTheme(t) {
+        html.setAttribute('data-theme', t);
+        if (themeBtn) { themeBtn.textContent = t === 'light' ? '☀️' : '🌙'; }
+      }
+    })();
+
+    // Sidebar → URL sync
+    function applyFiltersToUi() {
+      $('f-minutes').value     = String(minutes);
+      $('f-top-waits').value   = String(topWaits);
+      $('f-top-sqls').value    = String(topSqls);
+      $('f-refresh').value     = String(autoSec);
+      $('f-container').value   = container;
+      $('topbar-container').value = container;
+    }
+
+    function pushUrl() {
+      const u = new URL(window.location.href);
+      u.searchParams.set('container',  container);
+      u.searchParams.set('minutes',    minutes);
+      u.searchParams.set('top_waits',  topWaits);
+      u.searchParams.set('top_sqls',   topSqls);
+      u.searchParams.set('refresh',    autoSec);
+      window.history.replaceState({}, '', u);
+    }
+
+    $('f-container').addEventListener('change', e => {
+      container = e.target.value;
+      $('topbar-container').value = container;
+      pushUrl(); reload();
+    });
+    $('topbar-container').addEventListener('change', e => {
+      container = e.target.value;
+      $('f-container').value = container;
+      pushUrl(); reload();
+    });
+    $('apply-btn').addEventListener('click', () => {
+      minutes  = parseInt($('f-minutes').value, 10);
+      topWaits = parseInt($('f-top-waits').value, 10);
+      topSqls  = parseInt($('f-top-sqls').value, 10);
+      autoSec  = parseInt($('f-refresh').value, 10);
+      pushUrl();
+      scheduleAuto();
+      reload();
+    });
+    $('refresh-btn').addEventListener('click', () => reload());
+    $('f-refresh').addEventListener('change', () => {
+      autoSec = parseInt($('f-refresh').value, 10);
+      pushUrl();
+      scheduleAuto();
+    });
+
+    // Theme palette (mirrors index.html)
+    const PALETTE = {
+      dark: {
+        colors: ['#58a6ff','#3fb950','#d29922','#f85149','#a371f7','#79c0ff',
+                 '#56d4dd','#f0883e','#bc8cff','#7ee787','#ffa657','#ff7b72',
+                 '#8ddb8c','#d2a8ff','#1f6feb'],
+        font:   '#e6edf3', dim: '#8b949e', grid: '#21262d',
+        paper:  'rgba(0,0,0,0)', plot: 'rgba(0,0,0,0)',
+      },
+      light: {
+        colors: ['#0969da','#1a7f37','#9a6700','#cf222e','#8250df','#218bff',
+                 '#1b7c83','#bc4c00','#6639ba','#116329','#9a6700','#a40e26',
+                 '#0a3069','#5e32a3','#0550ae'],
+        font:   '#1f2328', dim: '#57606a', grid: '#e6ebf0',
+        paper:  'rgba(0,0,0,0)', plot: 'rgba(0,0,0,0)',
+      },
+    };
+    function themePalette() { return PALETTE[document.documentElement.getAttribute('data-theme') || 'dark']; }
+
+    // Oracle wait-class → color map.  Color semantics:
+    //   CPU = green (good/busy), I/O = blue/teal, Concurrency = orange,
+    //   Scheduler = violet, Network = cyan, Application = yellow,
+    //   Administrative = magenta, Configuration = red, Other = gray.
+    const WAIT_CLASS_COLORS = {
+      'CPU':                 '#3fb950',
+      'User I/O':            '#58a6ff',
+      'System I/O':          '#56d4dd',
+      'Concurrency':         '#f0883e',
+      'Scheduler':           '#a371f7',
+      'Network':             '#79c0ff',
+      'Application':         '#d29922',
+      'Administrative':      '#bc8cff',
+      'Configuration':       '#f85149',
+      'Other':               '#8b949e',
+      'Idle':                '#484f58',
+      'Commit':              '#7ee787',
+      'Cluster':             '#1f6feb',
+    };
+    const WAIT_CLASS_LIGHT_COLORS = {
+      'CPU':                 '#1a7f37',
+      'User I/O':            '#0969da',
+      'System I/O':          '#1b7c83',
+      'Concurrency':         '#bc4c00',
+      'Scheduler':           '#6639ba',
+      'Network':             '#218bff',
+      'Application':         '#9a6700',
+      'Administrative':      '#5e32a3',
+      'Configuration':       '#cf222e',
+      'Other':               '#57606a',
+      'Idle':                '#afb8c1',
+      'Commit':              '#116329',
+      'Cluster':             '#0550ae',
+    };
+    function waitClassColor(name) {
+      const isLight = (document.documentElement.getAttribute('data-theme') || 'dark') === 'light';
+      const m = isLight ? WAIT_CLASS_LIGHT_COLORS : WAIT_CLASS_COLORS;
+      return m[name] || (isLight ? '#57606a' : '#8b949e');
+    }
+    function hexToRgb(hex) {
+      const h = hex.replace('#','');
+      return { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
+    }
+    function gradient(hex, alpha) {
+      const { r, g, b } = hexToRgb(hex);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+    function pieTraces(rows, valueKey) {
+      const pal = themePalette();
+      return [{
+        type: 'pie',
+        labels: rows.map(r => r.label),
+        values: rows.map(r => r[valueKey] || 0),
+        hole: 0.42,
+        pull: 0.04,
+        textinfo: 'label+percent',
+        textposition: 'outside',
+        textfont: { color: pal.font, size: 12 },
+        marker: {
+          colors: rows.map((_, i) => pal.colors[i % pal.colors.length]),
+          line:   { color: gradient('#ffffff', 0.18), width: 2 },
+        },
+        hovertemplate: '<b>%{label}</b><br>%{value:,} samples<br>%{percent}<extra></extra>',
+      }];
+    }
+    function barTraces(rows, valueKey, colorKey) {
+      const pal = themePalette();
+      return [{
+        type: 'bar',
+        orientation: 'h',
+        x: rows.map(r => r[valueKey] || 0),
+        y: rows.map(r => r.label),
+        text: rows.map(r => (r[valueKey] || 0).toLocaleString()),
+        textposition: 'outside',
+        textfont: { color: pal.font, size: 11 },
+        marker: {
+          color: rows.map(r => colorKey ? (r[colorKey] || pal.colors[0]) : pal.colors[0]),
+          line:   { color: gradient('#000000', 0.35), width: 1 },
+        },
+        hovertemplate: '<b>%{y}</b><br>%{x:,}<extra></extra>',
+      }];
+    }
+    function buildLayout(title, kind) {
+      const pal = themePalette();
+      return {
+        title: { text: title, font: { color: pal.font, size: 14 }, x: 0.02, xanchor: 'left' },
+        paper_bgcolor: pal.paper,
+        plot_bgcolor:  pal.plot,
+        font: { color: pal.font, family: 'inherit' },
+        margin: { l: 8, r: 8, t: 40, b: 8 },
+        showlegend: kind === 'pie',
+        xaxis: { gridcolor: pal.grid, zerolinecolor: pal.grid, color: pal.dim },
+        yaxis: { gridcolor: pal.grid, zerolinecolor: pal.grid, color: pal.dim,
+                 automargin: true },
+        shapes: kind === 'pie' ? [{
+          type: 'circle', xref: 'paper', yref: 'paper',
+          x0: 0.18, y0: 0.05, x1: 0.82, y1: 0.95,
+          line: { color: 'rgba(0,0,0,0)' }, fillcolor: 'rgba(0,0,0,0)',
+        }] : [],
+      };
+    }
+
+    function setStatus(state, msg) {
+      const el = $('status');
+      el.className = 'status' + (state ? ' ' + state : '');
+      el.textContent = msg || state || 'idle';
+    }
+
+    async function fetchJson(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }
+
+    async function loadWaits() {
+      const url = `/api/top/waits?container=${encodeURIComponent(container)}` +
+                  `&minutes=${minutes}&top=${topWaits}`;
+      const j = await fetchJson(url);
+      if (j.error) {
+        document.getElementById('waits-chart').innerHTML =
+          `<div class="pie-shadow"></div><div class="err">${escapeHtml(j.error)}</div>`;
+        return;
+      }
+      const rows = (j.rows || []).map(r => ({
+        label:    `${r.wait_class}`,
+        wait_class: r.wait_class,
+        samples:  r.samples,
+        value:    r.samples,
+        pct:      r.pct,
+      }));
+      window.__lastWaits = rows;
+      $('waits-meta').textContent = `${rows.length} wait classes · last ${minutes} min · ${j.title || ''}`;
+      renderWaits(rows);
+    }
+
+    function renderWaits(rows) {
+      const pal = themePalette();
+      const el  = document.getElementById('waits-chart');
+      if (!rows.length) { el.innerHTML = '<div class="empty">no wait events</div>'; return; }
+      // Color each bar by wait class for instant visual recognition.
+      const data = barTraces(rows, 'samples');
+      data[0].marker.color = rows.map(r => waitClassColor(r.wait_class));
+      // Build a small legend strip below the chart so users know what each color means.
+      const legendHtml = '<div class="waits-legend">' +
+        rows.map(r => `<span class="waits-chip"><i style="background:${waitClassColor(r.wait_class)}"></i>${escapeHtml(r.wait_class)}</span>`).join('') +
+        '</div>';
+      const layout = buildLayout('Top wait classes (ASH)', 'bar');
+      layout.xaxis = layout.xaxis || {}; layout.yaxis = layout.yaxis || {};
+      layout.yaxis = { ...layout.yaxis, autorange: 'reversed' };
+      layout.margin = { ...layout.margin, b: 56 };
+      Plotly.newPlot(el, data, layout, { displayModeBar: false, responsive: true });
+      el.insertAdjacentHTML('beforeend', legendHtml);
+    }
+
+    async function loadSqls() {
+      const url = `/api/top/sqls?container=${encodeURIComponent(container)}` +
+                  `&minutes=${minutes}&top=${topSqls}`;
+      const j = await fetchJson(url);
+      if (j.error) {
+        document.getElementById('sqls-table-wrap').innerHTML =
+          `<div class="err">${escapeHtml(j.error)}</div>`;
+        return;
+      }
+      const rows = j.rows || [];
+      window.__lastSqls = rows;
+      $('sqls-meta').textContent = `${rows.length} SQL · last ${minutes} min`;
+      renderSqls(rows);
+    }
+
+    function renderSqls(rows) {
+      const el = document.getElementById('sqls-table-wrap');
+      if (!rows.length) { el.innerHTML = '<div class="empty">no SQL captured in this window</div>'; return; }
+      // Sort state
+      const sortKey = window.__sort || 'elapsed_micro';
+      const sortDir = window.__sortDir || 'desc';
+      let sorted = rows.slice();
+      const idx = c => ['sql_id','plan_hash_value','inst_id','execs','elapsed_micro',
+                        'avg_etime_ms','lios','pio','rows_proc'].indexOf(c);
+      sorted.sort((a, b) => {
+        const va = a[sortKey], vb = b[sortKey];
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        const cmp = (typeof va === 'number' && typeof vb === 'number')
+                  ? va - vb : String(va).localeCompare(String(vb));
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+      const head = (key, label) => {
+        const arrow = key === sortKey
+          ? `<span class="arrow">${sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
+        return `<th data-key="${key}">${label}${arrow}</th>`;
+      };
+      const maxEl = Math.max(1, ...rows.map(r => r.elapsed_micro || 0));
+      const body = sorted.map(r => {
+        const pct = Math.max(2, Math.round((r.elapsed_micro || 0) / maxEl * 100));
+        const sqlIdUrl = `/sql/plan?sql_id=${encodeURIComponent(r.sql_id)}&container=${encodeURIComponent(container)}&from=top`;
+        return `<tr>
+          <td><a class="sqlid" href="${sqlIdUrl}" target="_blank">${escapeHtml(r.sql_id)}</a></td>
+          <td class="phv">${r.plan_hash_value != null ? r.plan_hash_value : ''}</td>
+          <td class="num">${r.inst_id ?? ''}</td>
+          <td class="num">${(r.execs ?? 0).toLocaleString()}</td>
+          <td class="num"><span class="pct-bar" style="width:${pct}px"></span>${(r.elapsed_micro ?? 0).toLocaleString()}</td>
+          <td class="num">${r.avg_etime_ms != null ? Number(r.avg_etime_ms).toLocaleString(undefined,{maximumFractionDigits:3}) : ''}</td>
+          <td class="num">${(r.lios ?? 0).toLocaleString()}</td>
+          <td class="num">${(r.pio ?? 0).toLocaleString()}</td>
+          <td class="num">${(r.rows_proc ?? 0).toLocaleString()}</td>
+          <td class="lob">${escapeHtml(r.sql_text || '')}</td>
+        </tr>`;
+      }).join('');
+      el.innerHTML = `<table class="sql-table">
+        <thead><tr>
+          ${head('sql_id', 'SQL_ID')}
+          ${head('plan_hash_value', 'PLAN')}
+          ${head('inst_id', 'INST')}
+          ${head('execs', 'EXECS')}
+          ${head('elapsed_micro', 'ELAPSED (μs)')}
+          ${head('avg_etime_ms', 'AVG ms')}
+          ${head('lios', 'LIOs')}
+          ${head('pio', 'PIO')}
+          ${head('rows_proc', 'ROWS')}
+          <th>SQL_TEXT</th>
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table>`;
+      el.querySelectorAll('th[data-key]').forEach(th => {
+        th.addEventListener('click', () => {
+          const k = th.dataset.key;
+          if (window.__sort === k) window.__sortDir = window.__sortDir === 'asc' ? 'desc' : 'asc';
+          else { window.__sort = k; window.__sortDir = 'desc'; }
+          renderSqls(rows);
+        });
+      });
+    }
+
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return '';
+      return String(s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // Maximize / restore cards (mirrors dashboard logic)
+    document.querySelectorAll('.max-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const card = document.getElementById(btn.dataset.card);
+        if (!card) return;
+        if (card.classList.contains('maxed')) {
+          card.classList.remove('maxed');
+          btn.textContent = '⛶'; btn.title = 'Maximize';
+        } else {
+          document.querySelectorAll('.card.maxed').forEach(c => {
+            c.classList.remove('maxed');
+            const b = c.querySelector('.max-btn'); if (b) { b.textContent='⛶'; b.title='Maximize'; }
+          });
+          card.classList.add('maxed');
+          btn.textContent = '🗗'; btn.title = 'Restore';
+        }
+        // Re-render contents to fit new size
+        if (window.__lastWaits) renderWaits(window.__lastWaits);
+        if (window.__lastSqls)  renderSqls(window.__lastSqls);
+      });
+    });
+
+    async function reload() {
+      setStatus('', 'loading…');
+      try {
+        await Promise.all([loadWaits(), loadSqls()]);
+        setStatus('ok', `last update ${new Date().toLocaleTimeString()}`);
+      } catch (e) {
+        setStatus('err', String(e));
+      }
+    }
+
+    let autoTimer = null;
+    function scheduleAuto() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      if (autoSec > 0) autoTimer = setInterval(reload, autoSec * 1000);
+    }
+
+    applyFiltersToUi();
+    reload();
+    scheduleAuto();
+  </script>
+{% include "_chat_widget.html" %}
+</body>
+</html>

@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Reports · Oracle 23ai Monitor</title>
+  <link rel="stylesheet" href="/static/chatbot/widget.css">
+  <style>
+    :root {
+      --bg:#0d1117; --bg-soft:#161b22; --bg-elev:#1c2128;
+      --fg:#e6edf3; --fg-dim:#8b949e; --fg-mute:#6e7681;
+      --accent:#58a6ff; --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --border:#30363d; --border-soft:#21262d;
+    }
+    [data-theme="light"] {
+      --bg:#ffffff; --bg-soft:#f6f8fa; --bg-elev:#f0f3f6;
+      --fg:#1f2328; --fg-dim:#59636e; --fg-mute:#818b98;
+      --accent:#0969da; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --border:#d0d7de; --border-soft:#e6eaef;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; background:var(--bg); color:var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: grid; grid-template-columns: 280px 1fr;
+           grid-template-rows: auto 1fr; min-height: 100vh; }
+    .topbar { grid-column: 1 / -1; display:flex; align-items:center; gap:.6rem; padding:.6rem 1rem;
+              background:var(--bg-soft); border-bottom: 1px solid var(--border);
+              position: sticky; top: 0; z-index: 50; }
+    .topbar .logo { font-weight: 700; color: var(--fg); }
+    .topbar .crumbs { color: var(--fg-dim); font-size: .9rem; margin-left: 1rem; }
+    .topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    .topbar .spacer { flex: 1; }
+    .topbar select, .topbar button, .topbar input { background: var(--bg-elev); color: var(--fg);
+                                                   border: 1px solid var(--border); border-radius: 6px;
+                                                   padding: .35rem .6rem; font-size: .9rem; cursor: pointer; }
+    .topbar input { cursor: text; }
+    .topbar button:hover { background: var(--bg-soft); }
+    .topbar .theme { font-size: 1rem; }
+    .topbar .primary { background: var(--accent); color: white; border-color: var(--accent); }
+    .topbar .primary:hover { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+    .topbar .primary:disabled { opacity: .5; cursor: not-allowed; }
+
+    .sidebar { background: var(--bg-soft);
+               border-right: 1px solid var(--border); padding: 1rem;
+               height: calc(100vh - 56px); overflow-y: auto; position: sticky; top: 56px; }
+    .sidebar h3 { margin: 0 0 .5rem 0; color: var(--fg-dim); font-size: .75rem;
+                  text-transform: uppercase; letter-spacing: .05em; }
+    .sidebar .group { margin-bottom: 1.2rem; }
+    .sidebar .item { display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
+                     border-radius: 6px; cursor: pointer; color: var(--fg);
+                     font-size: .9rem; transition: background .12s; text-decoration: none; }
+    .sidebar .item:hover { background: var(--bg-elev); }
+    .sidebar .item.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                            border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .item .label { flex: 1; }
+    .sidebar .item .sub { color: var(--fg-mute); font-size: .7rem; display: block; }
+    .sidebar .nav-link { display:flex; align-items:center; gap:.5rem; padding:.5rem .55rem;
+                          border-radius: 6px; color: var(--fg); text-decoration: none;
+                          font-size: .9rem; }
+    .sidebar .nav-link:hover { background: var(--bg-elev); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                                border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .nav-link .ico { width: 18px; text-align: center; }
+
+    .main { flex: 1; padding: 1rem 1.4rem; min-width: 0; }
+    .main h1 { margin: 0 0 .25rem 0; font-size: 1.5rem; }
+    .main .sub { color: var(--fg-dim); font-size: .9rem; margin-bottom: 1rem; }
+
+    .summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem;
+                     margin-bottom: 1rem; }
+    .summary-strip .card { background: var(--bg-soft); border: 1px solid var(--border);
+                           border-radius: 10px; padding: .8rem 1rem; }
+    .summary-strip .card .label { color: var(--fg-dim); font-size: .75rem;
+                                  text-transform: uppercase; letter-spacing: .04em; }
+    .summary-strip .card .value { font-size: 1.6rem; font-weight: 700; margin-top: .15rem; }
+
+    .card { background: var(--bg-soft); border: 1px solid var(--border);
+            border-radius: 10px; padding: 1rem; margin-bottom: 1.2rem; }
+    .card h2 { margin: 0 0 .6rem 0; font-size: 1.05rem; display: flex;
+               align-items: center; gap: .5rem; }
+    .card h2 .badge { font-size: .65rem; background: var(--bg-elev); color: var(--fg-dim);
+                       padding: .1rem .4rem; border-radius: 4px;
+                       text-transform: uppercase; letter-spacing: .04em; }
+    .card h2 .num { font-size: .7rem; background: color-mix(in srgb, var(--accent) 18%, transparent);
+                    color: var(--accent); padding: .1rem .4rem; border-radius: 4px;
+                    font-weight: 600; }
+    .card .desc { color: var(--fg-dim); font-size: .82rem; margin-bottom: .6rem; }
+    .card .row-actions { margin-left: auto; display: flex; gap: .35rem; }
+    .card .row-actions button { background: var(--bg-elev); color: var(--fg);
+                                border: 1px solid var(--border); border-radius: 6px;
+                                padding: .2rem .5rem; font-size: .78rem; cursor: pointer; }
+    .card .row-actions button:hover { background: var(--bg); }
+    .card .empty { color: var(--fg-mute); font-style: italic; padding: 1rem; text-align: center; }
+    .card .meta { color: var(--fg-mute); font-size: .75rem; margin-bottom: .6rem; }
+
+    .prompt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                   gap: .55rem; margin: .6rem 0; }
+    .prompt-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .78rem;
+                         color: var(--fg-dim); }
+    .prompt-grid input, .prompt-grid select { background: var(--bg-elev); color: var(--fg);
+                                              border: 1px solid var(--border); border-radius: 6px;
+                                              padding: .35rem .55rem; font-size: .85rem;
+                                              font-family: inherit; }
+    .prompt-grid input:focus, .prompt-grid select:focus {
+      outline: none; border-color: var(--accent); }
+
+    .grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+    .grid > .card { margin-bottom: 0; }
+
+    pre.code { background: #000; color: #e6edf3; border: 1px solid var(--border);
+               border-radius: 6px; padding: .7rem; max-height: 420px; overflow: auto;
+               font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem;
+               white-space: pre; margin: 0; }
+
+    .toast { position: fixed; right: 1rem; bottom: 1rem; background: var(--bg-elev);
+             color: var(--fg); border: 1px solid var(--border); border-radius: 8px;
+             padding: .6rem 1rem; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.4);
+             opacity: 0; transition: opacity .25s, transform .25s;
+             transform: translateY(8px); pointer-events: none; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok  { border-color: var(--good); }
+    .toast.err { border-color: var(--bad); }
+
+    .err-banner { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent);
+                  border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent);
+                  padding: .5rem .7rem; border-radius: 6px; font-size: .8rem; margin-bottom: .6rem; }
+    .ok-banner { color: var(--good); background: color-mix(in srgb, var(--good) 8%, transparent);
+                 border: 1px solid color-mix(in srgb, var(--good) 28%, transparent);
+                 padding: .4rem .7rem; border-radius: 6px; font-size: .8rem; margin-bottom: .6rem; }
+    .dl-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .dl-link:hover { text-decoration: underline; }
+
+    .spool-block { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+                   border-radius: 6px; padding: .6rem; max-height: 60vh; overflow: auto;
+                   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                   font-size: .78rem; white-space: pre; margin: 0; }
+
+    .pulse { display:inline-block; width: 8px; height: 8px; border-radius:50%;
+             background: var(--good); margin-right: .35rem; box-shadow: 0 0 6px var(--good); }
+    .pulse.idle { background: var(--fg-mute); box-shadow: none; }
+
+    .cat-section h2.cat-title { color: var(--fg-dim); font-size: .95rem; text-transform: uppercase;
+                               letter-spacing: .05em; margin: 0 0 .8rem 0; padding-bottom: .25rem;
+                               border-bottom: 1px solid var(--border-soft); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🔍 Oracle Monitor</span>
+    <span class="crumbs"><a href="/">Dashboard</a> · Reports</span>
+    <span class="spacer"></span>
+    <label>Container
+      <select id="container-sel" style="margin-left:.3rem">
+        {% for c in containers %}
+          <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button id="theme-btn" class="theme">🌙</button>
+  </header>
+
+  <aside class="sidebar">
+    <div class="group">
+      <h3>Reports</h3>
+      <div id="report-list">
+        {% for r in reports %}
+          <a class="item" href="#card-{{ r.id }}">
+            <span class="label">{{ r.title }}<br><span class="sub">{{ r.shortcut }}</span></span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="group">
+      <h3>Navigation</h3>
+      <a class="nav-link" href="/"><span class="ico">📊</span>Dashboard</a>
+      <a class="nav-link" href="/sql/console"><span class="ico">⌨️</span>SQL Console</a>
+      <a class="nav-link" href="/sql/plan"><span class="ico">🔧</span>SQL Tuning</a>
+      <a class="nav-link" href="/server_health"><span class="ico">🩺</span>Server Health</a>
+      <a class="nav-link" href="/top"><span class="ico">⚡</span>Top Activities</a>
+      <a class="nav-link" href="/storage"><span class="ico">💾</span>Storage</a>
+      <a class="nav-link" href="/partitions"><span class="ico">🧩</span>Partitions</a>
+      <a class="nav-link" href="/alerts"><span class="ico">🚨</span>Alerts</a>
+      <a class="nav-link" href="/alert_log"><span class="ico">🚨</span>Alert Log</a>
+      <a class="nav-link" href="/tunas360"><span class="ico">📈</span>tunas360</a>
+      <a class="nav-link" href="/blocking"><span class="ico">⛓️</span>Blocking</a>
+      <a class="nav-link active" href="/reports"><span class="ico">📑</span>Reports</a>
+      <a class="nav-link" href="/chat"><span class="ico">🤖</span>AI Assistant</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <h1>Reports — Curated cscripts</h1>
+    <div class="sub">Carlos Sierra's <code>cscripts-master</code> reports (AWR / ASH / DBMS_STATS / Auto Maintenance).  Each card composes a wrapper.sql that DEFINE's the requested bind variables and runs the underlying Oracle-shipped or Carlos-supplied script via SQL*Plus inside the chosen container.  Click <b>Show source</b> to view the on-disk file before running.</div>
+
+    <div id="report-cards">
+      {% set ns = namespace(cat='') %}
+      {% for r in reports %}
+        {% if r.category != ns.cat %}
+          {% set ns.cat = r.category %}
+        {% endif %}
+      {% endfor %}
+
+      {% for r in reports %}
+        <div class="card" id="card-{{ r.id }}" data-report-id="{{ r.id }}" data-shortcut="{{ r.shortcut }}">
+          <h2>{{ r.title }}
+            <span class="badge">{{ r.category }}</span>
+            <span class="num">{{ r.shortcut }}</span>
+            <span class="row-actions">
+              <button onclick="showSource('{{ r.id }}')">📜 Source</button>
+              <button class="primary" onclick="runReport('{{ r.id }}')" id="run-btn-{{ r.id }}">▶ Run</button>
+            </span>
+          </h2>
+          <div class="desc">{{ r.description }}</div>
+
+          {% if r.prompts %}
+            <div class="prompt-grid" id="prompts-{{ r.id }}">
+              {% for p in r.prompts %}
+                <label>
+                  {{ p.label }}{% if p.get('default') is not none %} <span style="color:var(--fg-mute)">(default {{ p.default }})</span>{% endif %}
+                  {% if p.type == 'choice' %}
+                    <select name="{{ p.name }}">
+                      {% for c in p.choices %}
+                        <option value="{{ c }}" {% if p.default == c %}selected{% endif %}>{{ c }}</option>
+                      {% endfor %}
+                    </select>
+                  {% else %}
+                    <input name="{{ p.name }}" type="{{ 'number' if p.type == 'int' else 'text' }}"
+                           placeholder="{{ p.get('placeholder','') }}"
+                           {% if p.get('default') is not none and p.type != 'choice' %}
+                             value="{{ p.default }}"
+                           {% endif %}>
+                  {% endif %}
+                </label>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <div class="meta" id="meta-{{ r.id }}">Ready · {{ r.name }}.sql</div>
+          <div class="card-body" id="body-{{ r.id }}">
+            <div class="empty">Click ▶ Run to execute this report.</div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const CONTAINER = {{ container|tojson }};
+    const CATALOG_URL = "/api/reports/catalog";
+    const RUN_URL = "/api/reports/run";
+    const SOURCE_URL = (id) => `/api/reports/source?report_id=${encodeURIComponent(id)}`;
+
+    let CATALOG = {{ reports|tojson }};
+
+    function toast(msg, kind) {
+      const el = document.getElementById("toast");
+      el.className = "toast show " + (kind || "");
+      el.textContent = msg;
+      setTimeout(() => { el.className = "toast " + (kind || ""); }, 2500);
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? "" : s).replace(/[<>&"']/g, c => ({
+        "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function collectPrompts(reportId) {
+      const grid = document.getElementById(`prompts-${reportId}`);
+      if (!grid) return {};
+      const out = {};
+      grid.querySelectorAll("input, select").forEach(el => {
+        const name = el.getAttribute("name");
+        if (!name) return;
+        let v = el.value;
+        if (el.type === "number") {
+          v = v === "" ? null : Number(v);
+        }
+        if (v !== "" && v !== null) {
+          out[name] = v;
+        }
+      });
+      return out;
+    }
+
+    function setBusy(reportId, busy) {
+      const btn = document.getElementById(`run-btn-${reportId}`);
+      if (btn) btn.disabled = busy;
+    }
+
+    async function runReport(reportId) {
+      const cid = document.getElementById("container-sel").value || CONTAINER;
+      const binds = collectPrompts(reportId);
+      const meta = document.getElementById(`meta-${reportId}`);
+      const body = document.getElementById(`body-${reportId}`);
+      meta.textContent = "Running…";
+      body.innerHTML = '<div class="empty">Executing SQL*Plus…</div>';
+      setBusy(reportId, true);
+      const t0 = performance.now();
+      try {
+        const r = await fetch(RUN_URL, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({report_id: reportId, container: cid, binds: binds}),
+        });
+        const j = await r.json();
+        const dt = Math.round(performance.now() - t0);
+        if (j.error) {
+          meta.textContent = `error · ${dt}ms`;
+          body.innerHTML = `<div class="err-banner">${escapeHtml(j.error)}</div>`;
+          toast("Run failed: " + j.error, "err");
+        } else {
+          meta.textContent = `exit ${j.exit_code} · ${dt}ms · ${(j.binds_used && Object.keys(j.binds_used).length) ? Object.keys(j.binds_used).length + " binds" : "no binds"}`;
+          renderResult(reportId, j);
+          toast("Done · " + dt + "ms", "ok");
+        }
+      } catch (e) {
+        meta.textContent = "error · " + e;
+        body.innerHTML = `<div class="err-banner">${escapeHtml(e.toString())}</div>`;
+        toast("Error: " + e, "err");
+      } finally {
+        setBusy(reportId, false);
+      }
+    }
+
+    function renderResult(reportId, j) {
+      const body = document.getElementById(`body-${reportId}`);
+      const lines = [];
+      lines.push(`<div class="${j.ok ? 'ok-banner' : 'err-banner'}">${j.ok ? '✅ Completed' : '⚠️ Failed'} (exit ${j.exit_code}) · ${j.elapsed_ms}ms</div>`);
+      if (j.download_url) {
+        const fname = (j.download_url.split('/').pop() || '').replace(/[<>"']/g, '');
+        lines.push(`<div class="meta" style="margin-top:.4rem">📥 <a href="${j.download_url}" download="${fname}" class="dl-link">Download report (${fname})</a></div>`);
+      }
+      if (j.stderr && j.stderr.trim()) {
+        lines.push(`<div class="meta" style="color:var(--bad)">stderr:</div>`);
+        lines.push(`<pre class="code">${escapeHtml(j.stderr)}</pre>`);
+      }
+      if (j.stdout && j.stdout.trim()) {
+        const truncated = j.stdout.length > 200000;
+        const shown = truncated ? j.stdout.slice(0, 200000) + "\n\n… (truncated; first 200KB shown)" : j.stdout;
+        lines.push(`<div class="meta">stdout (${j.stdout.length.toLocaleString()} chars${truncated ? ', truncated' : ''}):</div>`);
+        lines.push(`<pre class="spool-block">${escapeHtml(shown)}</pre>`);
+      } else {
+        lines.push(`<div class="empty">No stdout captured.</div>`);
+      }
+      body.innerHTML = lines.join("");
+    }
+
+    async function showSource(reportId) {
+      const body = document.getElementById(`body-${reportId}`);
+      body.innerHTML = '<div class="empty">Loading source…</div>';
+      try {
+        const r = await fetch(SOURCE_URL(reportId));
+        const j = await r.json();
+        if (j.error) {
+          body.innerHTML = `<div class="err-banner">${escapeHtml(j.error)}</div>`;
+          return;
+        }
+        const header = `<div class="meta">${escapeHtml(j.path)} · ${j.bytes.toLocaleString()} bytes</div>`;
+        body.innerHTML = header + `<pre class="code">${escapeHtml(j.body)}</pre>`;
+      } catch (e) {
+        body.innerHTML = `<div class="err-banner">${escapeHtml(e.toString())}</div>`;
+      }
+    }
+
+    document.getElementById("container-sel").addEventListener("change", () => {
+      const c = document.getElementById("container-sel").value;
+      const u = new URL(window.location.href);
+      u.searchParams.set("container", c);
+      window.location.href = u.toString();
+    });
+    document.getElementById("theme-btn").addEventListener("click", () => {
+      const t = document.documentElement.dataset.theme;
+      const next = t === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      document.getElementById("theme-btn").textContent = next === "dark" ? "☀️" : "🌙";
+      try { localStorage.setItem("theme", next); } catch(e) {}
+    });
+    (function(){
+      let t = "dark";
+      try { t = localStorage.getItem("theme") || t; } catch(e) {}
+      document.documentElement.dataset.theme = t;
+      document.getElementById("theme-btn").textContent = t === "dark" ? "☀️" : "🌙";
+    })();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

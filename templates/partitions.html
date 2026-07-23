@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Partitions · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --ts-used:#f85149; --ts-free:#3fb950; --ts-total:#58a6ff;
+      --fs-used:#d29922; --fs-free:#3fb950; --fs-total:#8957e5;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --ts-used:#cf222e; --ts-free:#1a7f37; --ts-total:#0969da;
+      --fs-used:#9a6700; --fs-free:#1a7f37; --fs-total:#8250df;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-accent); -webkit-background-clip: text;
+                          background-clip: text; color: transparent;
+                          text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                               border: 1px solid var(--border); border-radius: 6px;
+                               padding: .4rem .6rem; cursor: pointer; font-size: 1rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .group label { display: block; font-size: .85rem; color: var(--fg-dim);
+                             margin: .3rem 0 .25rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .4rem .5rem; font-size: .92rem;
+    }
+    .sidebar .nav-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                         color: var(--fg); text-decoration: none; font-size: .9rem;
+                         border: 1px solid transparent; }
+    .sidebar .nav-link:hover { background: var(--bg-2); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                                 border-color: var(--accent-2); color: var(--accent); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                gap: .8rem; margin: .2rem 0 .4rem; }
+    .kpi { background: var(--bg-3); border: 1px solid var(--border-soft);
+           border-radius: 10px; padding: .8rem 1rem; display: flex;
+           flex-direction: column; gap: .35rem; }
+    .kpi-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em;
+                 color: var(--fg-mute); }
+    .kpi-num { font-size: 1.8rem; font-weight: 600; color: var(--fg);
+               font-variant-numeric: tabular-nums; }
+    .kpi-sub { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .kpi-foot { display: flex; justify-content: space-between; gap: .5rem;
+                font-size: .78rem; color: var(--fg-mute); flex-wrap: wrap; }
+
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .18; pointer-events: none; }
+    .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem;
+                 position: relative; z-index: 1; flex-wrap: wrap; }
+    .card-head h2 { margin: 0; font-size: 1.1rem; }
+    .card-head .sub { color: var(--fg-mute); font-size: .85rem; }
+    .card-head .right { margin-left: auto; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+    .card-body { position: relative; z-index: 1; }
+
+    .btn { display: inline-flex; align-items: center; gap: .35rem;
+           padding: .45rem .75rem; border: 1px solid var(--border);
+           background: var(--bg-1); color: var(--fg);
+           border-radius: 7px; cursor: pointer; font-size: .9rem; font-weight: 500;
+           transition: border-color .15s, background .15s, transform .12s; }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:active { transform: scale(.98); }
+    .btn.primary { background: var(--grad-accent); color: white; border: none; font-weight: 600;
+                   box-shadow: 0 4px 12px var(--accent-glow); }
+    .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .btn.small { padding: .25rem .55rem; font-size: .82rem; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+    .filter-input { background: var(--bg-1); color: var(--fg);
+                    border: 1px solid var(--border); border-radius: 6px;
+                    padding: .35rem .55rem; font-size: .85rem; min-width: 200px; }
+    .filter-input:focus { outline: none; border-color: var(--accent); }
+
+    .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px;
+            font-size: .75rem; font-weight: 600; letter-spacing: .03em; }
+    .pill.mute { background: var(--bg-2); color: var(--fg-mute); border: 1px solid var(--border); }
+    .pill.ok   { background: color-mix(in srgb, var(--good) 16%, transparent);
+                 color: var(--good); border: 1px solid var(--good); }
+    .pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent);
+                 color: var(--warn); border: 1px solid var(--warn); }
+    .pill.bad  { background: color-mix(in srgb, var(--bad) 16%, transparent);
+                 color: var(--bad); border: 1px solid var(--bad); }
+
+    .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .table th, .table td { padding: .55rem .7rem; text-align: left;
+                            border-bottom: 1px solid var(--border-soft); }
+    .table th { background: var(--bg-2); color: var(--fg-dim);
+                font-weight: 600; font-size: .78rem;
+                text-transform: uppercase; letter-spacing: .06em; }
+    .table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+    .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .table td.err { color: var(--bad); }
+    .table-wrap { max-height: 60vh; overflow: auto;
+                  border: 1px solid var(--border-soft); border-radius: 8px; }
+
+    .err-banner { background: color-mix(in srgb, var(--warn) 14%, transparent);
+                  border: 1px solid var(--warn); color: var(--warn);
+                  border-radius: 6px; padding: .55rem .8rem; margin-bottom: .8rem;
+                  font-size: .9rem; white-space: pre-wrap; }
+    .empty-banner { color: var(--fg-mute); font-style: italic;
+                    padding: 1rem; text-align: center; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--fg-dim);
+              margin: .4rem 0 0 0; }
+
+    code { font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace; }
+  </style>
+  <link rel="stylesheet" href="/static/glass.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🧩 Partitions · Oracle 23ai Monitor</span>
+    <span class="crumbs">
+      <a href="/?container={{ container }}">Dashboard</a> ·
+      <span style="color: var(--fg);">/partitions</span>
+    </span>
+    <span class="spacer"></span>
+    <label style="font-size:.85rem;color:var(--fg-dim);">Container</label>
+    <select id="container-picker" onchange="onContainerChange(this.value)">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.display_name }} ({{ c.id }})</option>
+      {% endfor %}
+    </select>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme">☀️</button>
+    <button class="icon-btn" onclick="location.reload()" title="Refresh">↻</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="group">
+        <h3>About</h3>
+        <div style="font-size:.85rem; color:var(--fg-dim); line-height:1.5;">
+          Partition &amp; subpartition details for the current container.
+          Only views that exist in Oracle 23ai Free are queried.
+          System schemas (<code>SYS</code>, <code>SYSTEM</code>, …) are excluded.
+        </div>
+      </div>
+      <div class="group">
+        <h3>Other pages</h3>
+        <a class="nav-link" href="/?container={{ container }}">📊 Dashboard</a>
+        <a class="nav-link" href="/server_health?container={{ container }}">🩺 Server Health</a>
+        <a class="nav-link" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+        <a class="nav-link" href="/alerts?container={{ container }}">🚨 Alerts</a>
+        <a class="nav-link" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+        <a class="nav-link" href="/storage?container={{ container }}">💾 Storage</a>
+        <a class="nav-link active" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link active" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+        <a class="nav-link" href="/awr?container={{ container }}" style="color:#fb923c;">🧪 AWR Analyzer</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Partitioned objects (main, eager load) -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📚 Partitioned objects</h2>
+          <span class="sub">— partitioned tables &amp; indexes in user schemas (excluding system schemas)</span>
+          <span class="right">
+            <input id="filter-tables" class="filter-input" placeholder="Filter by owner / name…" />
+            <button class="btn small" onclick="loadTables()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="tables-err"></div>
+          <div class="table-wrap">
+            <table class="table" id="tables-table">
+              <thead>
+                <tr>
+                  <th>Owner</th>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Partitioning</th>
+                  <th>Subpartitioning</th>
+                  <th class="num">Partitions</th>
+                  <th class="num">Subpartitions</th>
+                  <th>Last analyzed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Histogram + Tablespaces -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📊 Partitioning-type breakdown</h2>
+          <span class="sub">— counts of partitioned tables per <code>partitioning_type</code></span>
+          <span class="right">
+            <button class="btn small" onclick="loadHist()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="hist-err"></div>
+          <div id="hist-chart" style="min-height: 280px;"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>💽 Tablespaces used by partition segments</h2>
+          <span class="sub">— distinct tablespace + segment_type, MB usage (top 50)</span>
+          <span class="right">
+            <button class="btn small" onclick="loadTablespaces()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="ts-err"></div>
+          <div class="table-wrap">
+            <table class="table" id="ts-table">
+              <thead>
+                <tr>
+                  <th>Tablespace</th>
+                  <th>Segment type</th>
+                  <th class="num">MB</th>
+                  <th class="num">Segments</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Partitions (top 500) -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🗂️ Partitions (top 500)</h2>
+          <span class="sub">— one row per partition of every partitioned table</span>
+          <span class="right">
+            <input id="filter-parts" class="filter-input" placeholder="Filter by owner / table…" />
+            <button class="btn small" onclick="loadPartitions()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="parts-err"></div>
+          <button class="btn primary" id="parts-load-btn" onclick="loadPartitions()">⤓ Load partitions</button>
+          <div class="table-wrap" style="margin-top:.6rem;">
+            <table class="table" id="parts-table">
+              <thead>
+                <tr>
+                  <th>Owner</th>
+                  <th>Table</th>
+                  <th>Partition</th>
+                  <th class="num">Pos</th>
+                  <th>Tablespace</th>
+                  <th class="num">Rows</th>
+                  <th class="num">Blocks</th>
+                  <th class="num">Avg row len</th>
+                  <th class="num">MB</th>
+                  <th>Interval</th>
+                  <th>High value</th>
+                  <th>Last analyzed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Subpartitions (top 500) -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🪜 Subpartitions (top 500)</h2>
+          <span class="sub">— one row per subpartition of every composite-partitioned table</span>
+          <span class="right">
+            <input id="filter-sub" class="filter-input" placeholder="Filter by owner / table…" />
+            <button class="btn small" onclick="loadSubpartitions()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="sub-err"></div>
+          <button class="btn primary" id="sub-load-btn" onclick="loadSubpartitions()">⤓ Load subpartitions</button>
+          <div class="table-wrap" style="margin-top:.6rem;">
+            <table class="table" id="sub-table">
+              <thead>
+                <tr>
+                  <th>Owner</th>
+                  <th>Table</th>
+                  <th>Partition</th>
+                  <th>Subpartition</th>
+                  <th class="num">Pos</th>
+                  <th>Tablespace</th>
+                  <th class="num">Rows</th>
+                  <th class="num">Blocks</th>
+                  <th class="num">Avg row len</th>
+                  <th class="num">MB</th>
+                  <th>Last analyzed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Unusable -->
+      <section class="card">
+        <div class="card-head">
+          <h2>⛔ Unusable partitions / subpartitions</h2>
+          <span class="sub">— counts of <code>UNUSABLE</code> partition segments</span>
+          <span class="right">
+            <button class="btn small" onclick="loadUnusable()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="unusable-err"></div>
+          <div class="table-wrap">
+            <table class="table" id="unusable-table">
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th class="num">Unusable count</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gather stats summary -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📊 Gather stats summary</h2>
+          <span class="sub">— object counts and freshness for TABLE / PARTITION / SUBPARTITION / INDEX</span>
+          <span class="right">
+            <button class="btn small" onclick="loadStatsSummary()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="stats-summary-err"></div>
+          <div class="kpi-grid" id="stats-kpis"></div>
+          <div class="table-wrap" style="margin-top:.6rem;">
+            <table class="table" id="stats-summary-table">
+              <thead>
+                <tr>
+                  <th>Scope</th>
+                  <th class="num">Total</th>
+                  <th class="num">Stale / never</th>
+                  <th class="num">Never analyzed</th>
+                  <th class="num">Analyzed (last 7d)</th>
+                  <th>Oldest analyzed</th>
+                  <th>Newest analyzed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stale / never-analyzed objects (top 200) -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🧹 Stale or never-analyzed objects (top 200)</h2>
+          <span class="sub">— TABLE / INDEX with <code>stale_stats='YES'</code> or <code>last_analyzed IS NULL</code>; PARTITION / SUBPARTITION with <code>last_analyzed IS NULL</code></span>
+          <span class="right">
+            <input id="filter-stale" class="filter-input" placeholder="Filter by owner / table…" />
+            <button class="btn small" onclick="loadStaleObjects()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="stats-stale-err"></div>
+          <div class="table-wrap">
+            <table class="table" id="stats-stale-table">
+              <thead>
+                <tr>
+                  <th>Owner</th>
+                  <th>Name</th>
+                  <th>Scope</th>
+                  <th>Partition</th>
+                  <th>Subpartition</th>
+                  <th class="num">Rows</th>
+                  <th class="num">Sample</th>
+                  <th>Stale</th>
+                  <th>Last analyzed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const CTX = { container: "{{ container }}" };
+
+    function onContainerChange(v) { location.href = "/partitions?container=" + encodeURIComponent(v); }
+    function esc(s) {
+      return (s == null ? "" : String(s))
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function numOr0(s) { const n = Number(s); return Number.isFinite(n) ? n : 0; }
+    function fmtMb(n) { return numOr0(n).toFixed(2); }
+    function fmtInt(n) { return numOr0(n).toLocaleString(); }
+    function getCss(varName) {
+      return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    }
+    async function fetchJSON(url) {
+      const r = await fetch(url);
+      return await r.json();
+    }
+
+    function renderErrBanner(id, msg) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (msg) el.innerHTML = `<div class="err-banner">${esc(msg)}</div>`;
+      else el.innerHTML = "";
+    }
+    function filterRows(rows, term) {
+      if (!term) return rows;
+      const t = term.toLowerCase();
+      return rows.filter(r => Object.values(r).some(v => String(v ?? "").toLowerCase().includes(t)));
+    }
+
+    // ---------- Tables (partitioned objects) ----------
+    async function loadTables() {
+      renderErrBanner("tables-err", null);
+      const r = await fetchJSON(`/api/partitions/tables?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("tables-err", r.error); }
+      const rows = r.rows || [];
+      CTX.tables = rows;
+      renderTables();
+    }
+    function renderTables() {
+      const tbody = document.querySelector("#tables-table tbody");
+      tbody.innerHTML = "";
+      const term = (document.getElementById("filter-tables").value || "").trim();
+      const rows = filterRows(CTX.tables || [], term);
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-banner">No partitioned objects found.</td></tr>`;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${esc(r.owner)}</td>
+          <td><code>${esc(r.name)}</code></td>
+          <td><span class="pill mute">${esc(r.object_type)}</span></td>
+          <td>${esc(r.partitioning_type)}</td>
+          <td>${esc(r.subpartitioning_type ?? "")}</td>
+          <td class="num">${r.partition_count == null ? "—" : fmtInt(r.partition_count)}</td>
+          <td class="num">${r.subpartition_count == null ? "—" : fmtInt(r.subpartition_count)}</td>
+          <td>${esc(r.last_analyzed ?? "")}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Histogram (pie chart) ----------
+    async function loadHist() {
+      renderErrBanner("hist-err", null);
+      const r = await fetchJSON(`/api/partitions/tables_h?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("hist-err", r.error); }
+      renderHist(r.rows || []);
+    }
+    function renderHist(rows) {
+      const labels = rows.map(r => r.partitioning_type || "(unknown)");
+      const values = rows.map(r => numOr0(r.table_count));
+      const isLight = document.documentElement.dataset.theme === "light";
+      const fg = isLight ? "#1f2328" : "#e6edf3";
+      const palette = ["#58a6ff","#3fb950","#d29922","#a371f7","#f85149","#1f6feb","#3aafa9","#cf222e"];
+      const layout = {
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        font: { color: fg }, height: 320,
+        margin: { l: 20, r: 20, t: 40, b: 40 },
+        showlegend: true,
+      };
+      const trace = {
+        type: "pie", labels, values,
+        marker: { colors: palette },
+        hovertemplate: "<b>%{label}</b><br>Tables: %{value}<extra></extra>",
+        textinfo: "label+percent",
+      };
+      if (!rows.length) {
+        document.getElementById("hist-chart").innerHTML =
+          `<div class="empty-banner">No partitioned tables found.</div>`;
+        return;
+      }
+      Plotly.newPlot("hist-chart", [trace], layout, {displayModeBar: false, responsive: true});
+    }
+
+    // ---------- Tablespaces ----------
+    async function loadTablespaces() {
+      renderErrBanner("ts-err", null);
+      const r = await fetchJSON(`/api/partitions/tablespaces?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("ts-err", r.error); }
+      const tbody = document.querySelector("#ts-table tbody");
+      tbody.innerHTML = "";
+      const rows = r.rows || [];
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-banner">No partition segments found.</td></tr>`;
+        return;
+      }
+      for (const x of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${esc(x.tablespace_name)}</td>
+          <td><span class="pill mute">${esc(x.segment_type)}</span></td>
+          <td class="num">${fmtMb(x.mb)}</td>
+          <td class="num">${fmtInt(x.segment_count)}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Partitions (top 500) ----------
+    async function loadPartitions() {
+      renderErrBanner("parts-err", null);
+      const btn = document.getElementById("parts-load-btn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Loading…"; }
+      try {
+        const r = await fetchJSON(`/api/partitions/partitions?container=${encodeURIComponent(CTX.container)}`);
+        if (r.error) { renderErrBanner("parts-err", r.error); }
+        CTX.partitions = r.rows || [];
+        renderPartitions();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "↻ Refresh partitions"; }
+      }
+    }
+    function renderPartitions() {
+      const tbody = document.querySelector("#parts-table tbody");
+      tbody.innerHTML = "";
+      const term = (document.getElementById("filter-parts").value || "").trim();
+      const rows = filterRows(CTX.partitions || [], term);
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="12" class="empty-banner">No partitions loaded. Click <em>Load partitions</em>.</td></tr>`;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${esc(r.owner)}</td>
+          <td><code>${esc(r.table_name)}</code></td>
+          <td>${esc(r.partition_name)}</td>
+          <td class="num">${fmtInt(r.partition_position)}</td>
+          <td>${esc(r.tablespace_name ?? "")}</td>
+          <td class="num">${fmtInt(r.num_rows)}</td>
+          <td class="num">${fmtInt(r.blocks)}</td>
+          <td class="num">${fmtInt(r.avg_row_len)}</td>
+          <td class="num">${fmtMb(r.segment_bytes_mb)}</td>
+          <td>${esc(r.interval ?? "")}</td>
+          <td><code>${esc(r.high_value_text ?? "")}</code></td>
+          <td>${esc(r.last_analyzed ?? "")}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Subpartitions ----------
+    async function loadSubpartitions() {
+      renderErrBanner("sub-err", null);
+      const btn = document.getElementById("sub-load-btn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Loading…"; }
+      try {
+        const r = await fetchJSON(`/api/partitions/subpartitions?container=${encodeURIComponent(CTX.container)}`);
+        if (r.error) { renderErrBanner("sub-err", r.error); }
+        CTX.subpartitions = r.rows || [];
+        renderSubpartitions();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "↻ Refresh subpartitions"; }
+      }
+    }
+    function renderSubpartitions() {
+      const tbody = document.querySelector("#sub-table tbody");
+      tbody.innerHTML = "";
+      const term = (document.getElementById("filter-sub").value || "").trim();
+      const rows = filterRows(CTX.subpartitions || [], term);
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="11" class="empty-banner">No subpartitions loaded. Click <em>Load subpartitions</em>.</td></tr>`;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${esc(r.owner)}</td>
+          <td><code>${esc(r.table_name)}</code></td>
+          <td>${esc(r.partition_name)}</td>
+          <td>${esc(r.subpartition_name)}</td>
+          <td class="num">${fmtInt(r.subpartition_position)}</td>
+          <td>${esc(r.tablespace_name ?? "")}</td>
+          <td class="num">${fmtInt(r.num_rows)}</td>
+          <td class="num">${fmtInt(r.blocks)}</td>
+          <td class="num">${fmtInt(r.avg_row_len)}</td>
+          <td class="num">${fmtMb(r.segment_bytes_mb)}</td>
+          <td>${esc(r.last_analyzed ?? "")}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Unusable ----------
+    async function loadUnusable() {
+      renderErrBanner("unusable-err", null);
+      const r = await fetchJSON(`/api/partitions/unusable?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("unusable-err", r.error); }
+      const tbody = document.querySelector("#unusable-table tbody");
+      tbody.innerHTML = "";
+      const rows = r.rows || [];
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="2" class="empty-banner">No unusable partitions.</td></tr>`;
+        return;
+      }
+      for (const x of rows) {
+        const count = numOr0(x.unusable_count);
+        const pill = count > 0 ? "warn" : "ok";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${esc(x.part_kind)}</td>
+          <td class="num"><span class="pill ${pill}">${fmtInt(count)}</span></td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Gather stats summary ----------
+    async function loadStatsSummary() {
+      renderErrBanner("stats-summary-err", null);
+      const r = await fetchJSON(`/api/partitions/stats_summary?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("stats-summary-err", r.error); }
+      CTX.statsSummary = r.rows || [];
+      renderStatsSummary();
+    }
+    function renderStatsSummary() {
+      const kpis = document.getElementById("stats-kpis");
+      kpis.innerHTML = "";
+      const rows = CTX.statsSummary || [];
+      // KPI cards: one per scope
+      const order = ["TABLE", "PARTITION", "SUBPARTITION", "INDEX"];
+      const sorted = [...rows].sort((a, b) => order.indexOf(a.scope) - order.indexOf(b.scope));
+      for (const r of sorted) {
+        const total = numOr0(r.total_objects);
+        const stale = numOr0(r.stale_count);
+        const pct = total > 0 ? Math.round((stale / total) * 100) : 0;
+        const tone = total === 0 ? "mute" : (stale > 0 ? "warn" : "ok");
+        const div = document.createElement("div");
+        div.className = "kpi";
+        div.innerHTML = `
+          <div class="kpi-title">${esc(r.scope)}</div>
+          <div class="kpi-num">${fmtInt(total)}</div>
+          <div class="kpi-sub">
+            <span class="pill ${tone}">${stale} stale / never (${pct}%)</span>
+          </div>
+          <div class="kpi-foot">
+            <span>Last 7d: ${fmtInt(numOr0(r.analyzed_last_7d))}</span>
+            <span>Newest: ${esc(r.newest_analyzed ?? "—")}</span>
+          </div>
+        `;
+        kpis.appendChild(div);
+      }
+
+      const tbody = document.querySelector("#stats-summary-table tbody");
+      tbody.innerHTML = "";
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-banner">No data.</td></tr>`;
+        return;
+      }
+      for (const r of sorted) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><span class="pill mute">${esc(r.scope)}</span></td>
+          <td class="num">${fmtInt(r.total_objects)}</td>
+          <td class="num">${fmtInt(r.stale_count)}</td>
+          <td class="num">${fmtInt(r.never_analyzed)}</td>
+          <td class="num">${fmtInt(r.analyzed_last_7d)}</td>
+          <td>${esc(r.oldest_analyzed ?? "—")}</td>
+          <td>${esc(r.newest_analyzed ?? "—")}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Stale / never-analyzed objects ----------
+    async function loadStaleObjects() {
+      renderErrBanner("stats-stale-err", null);
+      const r = await fetchJSON(`/api/partitions/stats_stale_objects?container=${encodeURIComponent(CTX.container)}`);
+      if (r.error) { renderErrBanner("stats-stale-err", r.error); }
+      CTX.staleObjects = r.rows || [];
+      renderStaleObjects();
+    }
+    function renderStaleObjects() {
+      const tbody = document.querySelector("#stats-stale-table tbody");
+      tbody.innerHTML = "";
+      const term = (document.getElementById("filter-stale").value || "").trim();
+      const rows = filterRows(CTX.staleObjects || [], term);
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-banner">No stale or never-analyzed objects found. ✅</td></tr>`;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        const staleTxt = r.stale_stats == null ? "" : (r.stale_stats === "YES" ? "YES" : "no");
+        const stalePill = staleTxt === "YES" ? "warn"
+                         : (staleTxt === "no" ? "ok" : "mute");
+        const tr_html = `
+          <td>${esc(r.owner)}</td>
+          <td><code>${esc(r.name)}</code></td>
+          <td><span class="pill mute">${esc(r.scope)}</span></td>
+          <td>${esc(r.partition_name ?? "")}</td>
+          <td>${esc(r.subpartition_name ?? "")}</td>
+          <td class="num">${fmtInt(r.num_rows)}</td>
+          <td class="num">${fmtInt(r.sample_size)}</td>
+          <td>${staleTxt ? `<span class="pill ${stalePill}">${staleTxt}</span>` : ""}</td>
+          <td>${esc(r.last_analyzed ?? "—")}</td>
+        `;
+        tr.innerHTML = tr_html;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ---------- Filter wiring ----------
+    document.getElementById("filter-tables").addEventListener("input", renderTables);
+    document.getElementById("filter-parts").addEventListener("input", renderPartitions);
+    document.getElementById("filter-sub").addEventListener("input", renderSubpartitions);
+    document.getElementById("filter-stale").addEventListener("input", renderStaleObjects);
+
+    // ---------- Theme ----------
+    (function () {
+      const saved = localStorage.getItem("om-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+      const btn = document.getElementById("theme-toggle");
+      btn.textContent = document.documentElement.dataset.theme === "light" ? "🌙" : "☀️";
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        document.documentElement.dataset.theme = cur;
+        localStorage.setItem("om-theme", cur);
+        btn.textContent = cur === "light" ? "🌙" : "☀️";
+        if ((CTX.tables_h || []).length || document.getElementById("hist-chart").children.length) {
+          loadHist();
+        }
+      });
+    })();
+
+    // ---------- Boot ----------
+    (async function () {
+      await loadTables();
+      await loadHist();
+      await loadTablespaces();
+      await loadUnusable();
+      await loadStatsSummary();
+      await loadStaleObjects();
+    })();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

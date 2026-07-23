@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Tablespace Alerts · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <link rel="stylesheet" href="/static/chatbot/widget.css">
+  <style>
+    :root {
+      --bg:#0d1117; --bg-soft:#161b22; --bg-elev:#1c2128;
+      --fg:#e6edf3; --fg-dim:#8b949e; --fg-mute:#6e7681;
+      --accent:#58a6ff; --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --border:#30363d; --border-soft:#21262d;
+      --ts-used:#f85149; --ts-warn:#d29922; --ts-free:#3fb950; --ts-total:#58a6ff;
+      --fs-used:#f85149; --fs-free:#3fb950; --fs-total:#58a6ff;
+    }
+    [data-theme="light"] {
+      --bg:#ffffff; --bg-soft:#f6f8fa; --bg-elev:#f0f3f6;
+      --fg:#1f2328; --fg-dim:#59636e; --fg-mute:#818b98;
+      --accent:#0969da; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --border:#d0d7de; --border-soft:#e6eaef;
+      --ts-used:#cf222e; --ts-warn:#9a6700; --ts-free:#1a7f37; --ts-total:#0969da;
+      --fs-used:#cf222e; --fs-free:#1a7f37; --fs-total:#0969da;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; background:var(--bg); color:var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    .topbar { display:flex; align-items:center; gap:.6rem; padding:.6rem 1rem;
+              background:var(--bg-soft); border-bottom: 1px solid var(--border);
+              position: sticky; top: 0; z-index: 50; width: 100%; flex-wrap: wrap; }
+    .topbar .logo { font-weight: 700; color: var(--fg); }
+    /* Sidebar + main sit side-by-side under the topbar in their own row. */
+    .content-row { display: flex; flex: 1; align-items: stretch; min-height: 0; }
+    .topbar .crumbs { color: var(--fg-dim); font-size: .9rem; margin-left: 1rem; }
+    .topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    .topbar .spacer { flex: 1; }
+    .topbar select, .topbar button { background: var(--bg-elev); color: var(--fg);
+                                     border: 1px solid var(--border); border-radius: 6px;
+                                     padding: .35rem .6rem; font-size: .9rem; cursor: pointer; }
+    .topbar button:hover { background: var(--bg-soft); }
+    .topbar .theme { font-size: 1rem; }
+
+    .sidebar { width: 280px; min-width: 280px; background: var(--bg-soft);
+               border-right: 1px solid var(--border); padding: 1rem;
+               height: calc(100vh - 56px); overflow-y: auto; position: sticky; top: 56px; }
+    .sidebar h3 { margin: 0 0 .5rem 0; color: var(--fg-dim); font-size: .75rem;
+                  text-transform: uppercase; letter-spacing: .05em; }
+    .sidebar .group { margin-bottom: 1.2rem; }
+    .sidebar .item { display:flex; align-items:center; gap:.5rem; padding:.4rem .55rem;
+                     border-radius: 6px; cursor: pointer; color: var(--fg);
+                     font-size: .9rem; transition: background .12s; }
+    .sidebar .item:hover { background: var(--bg-elev); }
+    .sidebar .item.active { background: color-mix(in srgb, var(--accent) 16%, transparent);
+                            border-left: 3px solid var(--accent); padding-left: .35rem; }
+    .sidebar .item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-mute);
+                          flex-shrink: 0; }
+    .sidebar .item .dot.ok    { background: var(--good); }
+    .sidebar .item .dot.warn  { background: var(--warn); }
+    .sidebar .item .dot.bad   { background: var(--bad); }
+    .sidebar .item .label { flex: 1; }
+    .sidebar .item .count { color: var(--fg-mute); font-size: .75rem; }
+
+    main { flex: 1; padding: 1.5rem; max-width: 100%; min-width: 0; }
+    .card { background: var(--bg-soft); border: 1px solid var(--border);
+            border-radius: 10px; padding: 1.2rem; margin-bottom: 1.2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .card h2 { margin: 0 0 .25rem 0; font-size: 1.1rem; color: var(--fg); }
+    .card .sub { color: var(--fg-dim); font-size: .85rem; margin-bottom: 1rem; }
+    .card .row-actions { display:flex; gap:.5rem; align-items:center; flex-wrap: wrap; }
+    .card .row-actions .pill { padding: .2rem .6rem; border-radius: 999px; font-size: .75rem;
+                               font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+    .card .row-actions .pill.ok    { background: color-mix(in srgb, var(--good) 16%, transparent);
+                                     color: var(--good); border: 1px solid var(--good); }
+    .card .row-actions .pill.warn  { background: color-mix(in srgb, var(--warn) 16%, transparent);
+                                     color: var(--warn); border: 1px solid var(--warn); }
+    .card .row-actions .pill.bad   { background: color-mix(in srgb, var(--bad) 16%, transparent);
+                                     color: var(--bad); border: 1px solid var(--bad); }
+    .card .row-actions .spacer { flex: 1; }
+
+    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.2rem; }
+    .summary-card { background: var(--bg-soft); border: 1px solid var(--border);
+                    border-radius: 10px; padding: 1rem; }
+    .summary-card .num { font-size: 2rem; font-weight: 700; line-height: 1; margin: .25rem 0; }
+    .summary-card .lbl { color: var(--fg-dim); font-size: .85rem; text-transform: uppercase;
+                         letter-spacing: .05em; }
+    .summary-card.bad  .num { color: var(--bad); }
+    .summary-card.warn .num { color: var(--warn); }
+    .summary-card.ok   .num { color: var(--good); }
+    .summary-card.total .num { color: var(--accent); }
+    @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { padding: .55rem .8rem; text-align: left; border-bottom: 1px solid var(--border-soft); }
+    th { color: var(--fg-dim); font-weight: 600; text-transform: uppercase; font-size: .75rem;
+         letter-spacing: .05em; background: var(--bg-elev); position: sticky; top: 0; }
+    tbody tr:hover { background: var(--bg-elev); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td .err { color: var(--bad); }
+    .tbl-wrap { max-height: 60vh; overflow: auto; border-radius: 6px; border: 1px solid var(--border-soft); }
+
+    .bar { position: relative; width: 100%; height: 8px; background: var(--bg-elev);
+           border-radius: 4px; overflow: hidden; }
+    .bar > span { position: absolute; left: 0; top: 0; bottom: 0; }
+    .bar > span.used  { background: var(--ts-used); }
+    .bar > span.warn  { background: var(--ts-warn); }
+    .bar > span.free  { background: var(--ts-free); }
+    .bar > span.total { background: var(--ts-total); }
+    .bar > span.fs-used { background: var(--fs-used); }
+    .bar > span.fs-free { background: var(--fs-free); }
+    .bar > span.fs-total { background: var(--fs-total); }
+
+    .empty { color: var(--fg-mute); padding: 1rem; text-align: center; font-style: italic; }
+    .footer { color: var(--fg-mute); font-size: .8rem; padding: 1rem 0; }
+
+    /* Inline pre for SQL suggestion */
+    .sql-pre { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+               border-radius: 6px; padding: .55rem .7rem; font-family: ui-monospace, "SF Mono", monospace;
+               font-size: .82rem; overflow-x: auto; white-space: pre; }
+    .copy-btn { background: var(--bg-elev); color: var(--fg-dim); border: 1px solid var(--border);
+                border-radius: 4px; padding: .15rem .45rem; font-size: .7rem; cursor: pointer; }
+    .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .sql-row { display:flex; align-items:center; gap:.5rem; }
+    .sql-row .sql-pre { flex: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🚨 Tablespace Alerts · Oracle 23ai Monitor</span>
+    <span class="crumbs">
+      <a href="/?container={{ container }}">Dashboard</a> ·
+      <span style="color: var(--fg);">/alerts/ts</span>
+      · <a href="/partitions?container={{ container }}">Partitions</a>
+      · <a href="/alert_log?container={{ container }}">Alert Log</a>
+    </span>
+    <span class="spacer"></span>
+    <label style="color: var(--fg-dim); font-size: .85rem;">Container</label>
+    <select id="container-picker" onchange="onContainerChange(this.value)">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.label }}</option>
+      {% endfor %}
+    </select>
+    <label style="color: var(--fg-dim); font-size: .85rem; margin-left: 1rem;">
+      <input type="checkbox" id="auto-refresh" checked> Auto-refresh 30s
+    </label>
+    <button class="theme" onclick="toggleTheme()" title="Toggle theme">☀️</button>
+    <button onclick="runAll()" title="Refresh all">↻ Refresh</button>
+  </header>
+
+  <div class="content-row">
+  <aside class="sidebar">
+    <div class="group">
+      <h3>Tablespace alerts</h3>
+      <div id="nav-ts"></div>
+    </div>
+    <div class="group">
+      <h3>Quick actions</h3>
+      <div style="font-size: .85rem; color: var(--fg-dim); padding: .25rem .4rem;">
+        Critical / Warn counts are computed from the latest run.
+        Click any item to jump to its detail card.
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- Summary strip -->
+    <div class="summary-grid">
+      <div class="summary-card total">
+        <div class="lbl">Tablespaces</div>
+        <div class="num" id="sum-total">—</div>
+        <div class="lbl" style="margin-top:.4rem">total monitored</div>
+      </div>
+      <div class="summary-card bad">
+        <div class="lbl">Critical (≥95%)</div>
+        <div class="num" id="sum-critical">0</div>
+        <div class="lbl" style="margin-top:.4rem">add space now</div>
+      </div>
+      <div class="summary-card warn">
+        <div class="lbl">Warning (≥85%)</div>
+        <div class="num" id="sum-warn">0</div>
+        <div class="lbl" style="margin-top:.4rem">plan ahead</div>
+      </div>
+      <div class="summary-card ok">
+        <div class="lbl">Healthy</div>
+        <div class="num" id="sum-ok">0</div>
+        <div class="lbl" style="margin-top:.4rem">&lt; 85% used</div>
+      </div>
+    </div>
+
+    <!-- Card 1: All tablespaces (master view) -->
+    <div class="card" id="card-ts_all">
+      <h2>All tablespaces</h2>
+      <div class="sub">Master snapshot from dba_tablespace_usage_metrics — sorted by used % desc. Color thresholds: ≥95% red, ≥85% amber, otherwise green.</div>
+      <div id="ts_all-result" class="tbl-wrap"></div>
+    </div>
+
+    <!-- Card 2: Critical tablespaces (≥95%) -->
+    <div class="card" id="card-ts_critical">
+      <h2>Critical tablespaces <span style="color:var(--bad); font-size:.85rem;">≥ 95%</span></h2>
+      <div class="sub">Hot tablespaces that need space added <em>now</em>. Use the SQL suggestion card below to grab a copy-paste ALTER statement.</div>
+      <div id="ts_critical-result" class="tbl-wrap"></div>
+    </div>
+
+    <!-- Card 3: Warning tablespaces (85–95%) -->
+    <div class="card" id="card-ts_warn">
+      <h2>Warning tablespaces <span style="color:var(--warn); font-size:.85rem;">85 – 95%</span></h2>
+      <div class="sub">Plan a resize or add a new datafile before these reach critical.</div>
+      <div id="ts_warn-result" class="tbl-wrap"></div>
+    </div>
+
+    <!-- Card 4: Auto-extend headroom -->
+    <div class="card" id="card-fs_datafile_pct">
+      <h2>Datafile autoextend headroom</h2>
+      <div class="sub">Datafiles already ≥85% of their MAXSIZE — these are at risk of exhausting the filesystem next.</div>
+      <div id="fs_datafile_pct-result" class="tbl-wrap"></div>
+    </div>
+
+    <!-- Card 5: Offline datafiles -->
+    <div class="card" id="card-fs_offline">
+      <h2>Offline datafiles</h2>
+      <div class="sub">Datafiles currently OFFLINE — usually need recovery before they can be brought back online.</div>
+      <div id="fs_offline-result" class="tbl-wrap"></div>
+    </div>
+
+    <!-- Card 6: Add datafile SQL suggestion -->
+    <div class="card" id="card-ts_add_space_suggest">
+      <h2>Add datafile SQL — auto-suggested</h2>
+      <div class="sub">Pre-built <code>ALTER TABLESPACE … ADD DATAFILE</code> statements for the top hot tablespaces. Copy and run from the SQL Console.</div>
+      <div id="ts_add_space_suggest-result"></div>
+    </div>
+
+    <!-- Card 7: Chart of all tablespaces -->
+    <div class="card" id="card-ts_chart">
+      <h2>Used vs free — visual</h2>
+      <div class="sub">Horizontal bars showing used % for every tablespace. Hover for total/free in MB.</div>
+      <div id="ts_chart" style="width:100%; height: 380px;"></div>
+    </div>
+
+    <div class="footer">
+      Polled every 30s · source: <code>dba_tablespace_usage_metrics</code>, <code>dba_data_files</code>
+    </div>
+  </main>
+  </div>
+
+  <script>
+    const CTX = {
+      container: "{{ container }}",
+      groups: {},
+      cards: {},
+      autoTimer: null,
+      autoRefreshMs: 30000,
+      summary: { total: 0, critical: 0, warn: 0, ok: 0 },
+    };
+
+    // ----- helpers -----
+    function esc(s) {
+      if (s === null || s === undefined) return "";
+      return String(s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function asNum(v) {
+      if (v === null || v === undefined || v === "") return NaN;
+      const n = parseFloat(String(v).replace(/[, ]/g, ""));
+      return isNaN(n) ? NaN : n;
+    }
+    function fmtPct(v) {
+      const n = asNum(v);
+      if (isNaN(n)) return "—";
+      return n.toFixed(1) + "%";
+    }
+    function fmtMb(v) {
+      const n = asNum(v);
+      if (isNaN(n)) return "—";
+      if (n >= 1024) return (n / 1024).toFixed(2) + " GB";
+      return n.toFixed(1) + " MB";
+    }
+    function severityFromRows(rows, pctColIdx) {
+      if (!rows || !rows.length) return "ok";
+      const max = Math.max(...rows.map(r => asNum(r[pctColIdx]) || 0));
+      if (max >= 95) return "bad";
+      if (max >= 85) return "warn";
+      return "ok";
+    }
+    function severityForPct(p) {
+      const n = asNum(p);
+      if (isNaN(n)) return "ok";
+      if (n >= 95) return "bad";
+      if (n >= 85) return "warn";
+      return "ok";
+    }
+    function fetchJSON(url, opts) { return fetch(url, opts).then(r => r.json()); }
+
+    // ----- theme -----
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.dataset.theme === "dark" ? "light" : "dark";
+      html.dataset.theme = next;
+      try { localStorage.setItem("ts-alerts-theme", next); } catch (e) {}
+      const btn = document.querySelector(".theme");
+      if (btn) btn.textContent = next === "dark" ? "☀️" : "🌙";
+      renderTsChart(_lastTsAll);
+    }
+    (function() {
+      try {
+        const t = localStorage.getItem("ts-alerts-theme") || "dark";
+        document.documentElement.dataset.theme = t;
+        const btn = document.querySelector(".theme");
+        if (btn) btn.textContent = t === "dark" ? "☀️" : "🌙";
+      } catch (e) {}
+    })();
+
+    // ----- nav -----
+    function renderNav() {
+      const nav = document.getElementById("nav-ts");
+      nav.innerHTML = "";
+      const ids = ["ts_critical", "ts_warn", "ts_all", "fs_datafile_pct", "fs_offline", "ts_add_space_suggest"];
+      const titles = {
+        ts_critical:           "Critical (≥95%)",
+        ts_warn:               "Warning (85–95%)",
+        ts_all:                "All tablespaces",
+        fs_datafile_pct:       "Autoextend headroom",
+        fs_offline:            "Offline datafiles",
+        ts_add_space_suggest:  "Add datafile SQL",
+      };
+      ids.forEach(id => {
+        const it = document.createElement("div");
+        it.className = "item";
+        it.dataset.id = id;
+        it.innerHTML = `
+          <span class="dot" id="nav-dot-${id}"></span>
+          <span class="label">${esc(titles[id])}</span>
+          <span class="count" id="nav-count-${id}"></span>
+        `;
+        it.addEventListener("click", () => {
+          const card = document.getElementById("card-" + id);
+          if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        nav.appendChild(it);
+      });
+    }
+
+    // ----- summary strip -----
+    function renderSummary() {
+      document.getElementById("sum-total").textContent = CTX.summary.total;
+      document.getElementById("sum-critical").textContent = CTX.summary.critical;
+      document.getElementById("sum-warn").textContent = CTX.summary.warn;
+      document.getElementById("sum-ok").textContent = CTX.summary.ok;
+    }
+
+    // ----- nav dots -----
+    function setNavDot(id, sev, count) {
+      const dot = document.getElementById("nav-dot-" + id);
+      const cnt = document.getElementById("nav-count-" + id);
+      if (dot) dot.className = "dot " + (sev || "ok");
+      if (cnt) cnt.textContent = count != null ? "(" + count + ")" : "";
+    }
+
+    // ----- card renderers -----
+    function renderGenericTable(target, columns, rows, options) {
+      options = options || {};
+      const tgt = document.getElementById(target);
+      if (!tgt) return;
+      if (!rows || !rows.length) {
+        tgt.innerHTML = `<div class="empty">${esc(options.empty || "No rows.")}</div>`;
+        return;
+      }
+      const thead = "<thead><tr>" + columns.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead>";
+      const tbody = "<tbody>" + rows.map(r => "<tr>" + columns.map((c, i) => {
+        let v = r[i];
+        let cls = "";
+        // Per-column formatting hooks
+        if (options.fmt && options.fmt[c]) v = options.fmt[c](v, r);
+        if (options.cellClass && options.cellClass[c]) cls = ` class="${options.cellClass[c](v, r)}"`;
+        return `<td${cls}>${esc(v)}</td>`;
+      }).join("") + "</tr>").join("") + "</tbody>";
+      tgt.innerHTML = `<table>${thead}${tbody}</table>`;
+    }
+
+    function renderTsCritical() {
+      const r = CTX.cards.ts_critical;
+      if (!r || r.error) {
+        document.getElementById("ts_critical-result").innerHTML =
+          `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        return;
+      }
+      renderGenericTable("ts_critical-result", r.columns, r.rows, {
+        empty: "✓ No critical tablespaces — all under 95%.",
+        cellClass: {
+          USED_PERCENT: (v) => "num " + (asNum(v) >= 95 ? "err" : ""),
+          USED_MB: () => "num",
+          SIZE_MB: () => "num",
+        },
+        fmt: { USED_PERCENT: (v) => fmtPct(v), USED_MB: (v) => fmtMb(v), SIZE_MB: (v) => fmtMb(v) },
+      });
+      const sev = (r.rows && r.rows.length) ? "bad" : "ok";
+      setNavDot("ts_critical", sev, r.rows ? r.rows.length : 0);
+    }
+
+    function renderTsWarn() {
+      const r = CTX.cards.ts_warn;
+      if (!r || r.error) {
+        document.getElementById("ts_warn-result").innerHTML =
+          `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        return;
+      }
+      renderGenericTable("ts_warn-result", r.columns, r.rows, {
+        empty: "✓ No tablespaces in the warning band.",
+        cellClass: {
+          USED_PERCENT: (v) => "num " + (asNum(v) >= 90 ? "err" : ""),
+          USED_MB: () => "num", SIZE_MB: () => "num",
+        },
+        fmt: { USED_PERCENT: fmtPct, USED_MB: fmtMb, SIZE_MB: fmtMb },
+      });
+      const sev = (r.rows && r.rows.length) ? "warn" : "ok";
+      setNavDot("ts_warn", sev, r.rows ? r.rows.length : 0);
+    }
+
+    let _lastTsAll = null;
+    function renderTsAll() {
+      const r = CTX.cards.ts_all;
+      if (!r || r.error) {
+        document.getElementById("ts_all-result").innerHTML =
+          `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        return;
+      }
+      _lastTsAll = r;
+      // Bar-in-cell: render a 100% wide bar with width = used_percent
+      const columns = r.columns;
+      const idxPct = columns.indexOf("USED_PERCENT");
+      const idxTs = columns.indexOf("TABLESPACE_NAME");
+      const idxUsed = columns.indexOf("USED_MB");
+      const idxSize = columns.indexOf("SIZE_MB");
+
+      let crit = 0, warn = 0, ok = 0, total = (r.rows || []).length;
+      (r.rows || []).forEach(row => {
+        const p = asNum(row[idxPct]);
+        if (isNaN(p)) { ok++; return; }
+        if (p >= 95) crit++;
+        else if (p >= 85) warn++;
+        else ok++;
+      });
+      CTX.summary = { total, critical: crit, warn, ok };
+      renderSummary();
+      setNavDot("ts_all", crit > 0 ? "bad" : (warn > 0 ? "warn" : "ok"), total);
+
+      const tgt = document.getElementById("ts_all-result");
+      if (!r.rows || !r.rows.length) {
+        tgt.innerHTML = `<div class="empty">No tablespaces found.</div>`;
+        return;
+      }
+      let html = "<table><thead><tr>";
+      columns.forEach(c => {
+        let cls = "";
+        if (["USED_PERCENT","USED_MB","SIZE_MB"].includes(c)) cls = " class='num'";
+        html += `<th${cls}>${esc(c)}</th>`;
+      });
+      html += "<th>Bar</th></tr></thead><tbody>";
+      r.rows.forEach(row => {
+        const pct = asNum(row[idxPct]);
+        const used = asNum(row[idxUsed]);
+        const size = asNum(row[idxSize]);
+        const sev = severityForPct(pct);
+        const barCls = sev === "bad" ? "used" : sev === "warn" ? "warn" : "free";
+        html += "<tr>";
+        columns.forEach((c, i) => {
+          let v = row[i];
+          if (c === "USED_PERCENT") v = fmtPct(v);
+          else if (c === "USED_MB" || c === "SIZE_MB") v = fmtMb(v);
+          let tdCls = "";
+          if (["USED_PERCENT","USED_MB","SIZE_MB"].includes(c)) tdCls = " class='num'";
+          html += `<td${tdCls}>${esc(v)}</td>`;
+        });
+        html += `<td><div class="bar" title="used ${fmtPct(pct)}"><span class="${barCls}" style="width:${Math.max(0, Math.min(100, pct || 0))}%"></span></div></td>`;
+        html += "</tr>";
+      });
+      html += "</tbody></table>";
+      tgt.innerHTML = html;
+    }
+
+    function renderFsHeadroom() {
+      const r = CTX.cards.fs_datafile_pct;
+      if (!r || r.error) {
+        document.getElementById("fs_datafile_pct-result").innerHTML =
+          `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        return;
+      }
+      renderGenericTable("fs_datafile_pct-result", r.columns, r.rows, {
+        empty: "✓ No datafiles are within 85% of MAXSIZE.",
+        cellClass: {
+          USED_PCT: (v) => "num " + (asNum(v) >= 95 ? "err" : ""),
+          BYTES_MB: () => "num", MAXBYTES_MB: () => "num",
+        },
+        fmt: { USED_PCT: fmtPct, BYTES_MB: fmtMb, MAXBYTES_MB: fmtMb },
+      });
+      setNavDot("fs_datafile_pct", (r.rows && r.rows.length) ? "warn" : "ok",
+                r.rows ? r.rows.length : 0);
+    }
+
+    function renderFsOffline() {
+      const r = CTX.cards.fs_offline;
+      if (!r || r.error) {
+        document.getElementById("fs_offline-result").innerHTML =
+          `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        return;
+      }
+      renderGenericTable("fs_offline-result", r.columns, r.rows, {
+        empty: "✓ No offline datafiles.",
+        cellClass: { BYTES_MB: () => "num" },
+        fmt: { BYTES_MB: fmtMb },
+      });
+      setNavDot("fs_offline", (r.rows && r.rows.length) ? "bad" : "ok",
+                r.rows ? r.rows.length : 0);
+    }
+
+    function renderAddSpaceSuggest() {
+      const r = CTX.cards.ts_add_space_suggest;
+      const tgt = document.getElementById("ts_add_space_suggest-result");
+      if (!r || r.error) {
+        tgt.innerHTML = `<div class="empty">${esc(r ? r.error : "Loading…")}</div>`;
+        setNavDot("ts_add_space_suggest", "ok", 0);
+        return;
+      }
+      if (!r.rows || !r.rows.length) {
+        tgt.innerHTML = `<div class="empty">✓ No hot tablespaces — nothing to suggest.</div>`;
+        setNavDot("ts_add_space_suggest", "ok", 0);
+        return;
+      }
+      const idxTs = r.columns.indexOf("TABLESPACE_NAME");
+      const idxPct = r.columns.indexOf("USED_PERCENT");
+      const idxSql = r.columns.indexOf("ADD_DATAFILE_SQL");
+      let html = "<div style='display:flex; flex-direction:column; gap:.6rem;'>";
+      r.rows.forEach((row, i) => {
+        const ts = row[idxTs];
+        const pct = fmtPct(row[idxPct]);
+        const sql = row[idxSql];
+        html += `
+          <div>
+            <div style="font-size:.85rem; color:var(--fg-dim); margin-bottom:.25rem;">
+              <b style="color:var(--fg)">${esc(ts)}</b> — used ${esc(pct)}
+            </div>
+            <div class="sql-row">
+              <div class="sql-pre">${esc(sql)}</div>
+              <button class="copy-btn" onclick="copyText(this, ${i})">Copy</button>
+              <button class="copy-btn" onclick="goRun(${i})">Run ▶</button>
+            </div>
+          </div>
+        `;
+      });
+      html += "</div>";
+      tgt.innerHTML = html;
+      // stash rows for copy/run
+      CTX._suggestRows = r.rows;
+      CTX._suggestIdxSql = idxSql;
+      setNavDot("ts_add_space_suggest", (r.rows.length > 0) ? "warn" : "ok", r.rows.length);
+    }
+
+    window._copyText = function(btn, i) {
+      const sql = CTX._suggestRows[i][CTX._suggestIdxSql];
+      navigator.clipboard.writeText(sql).then(() => {
+        const old = btn.textContent;
+        btn.textContent = "✓ Copied";
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      });
+    };
+    window.copyText = window._copyText;
+    window.goRun = function(i) {
+      const sql = CTX._suggestRows[i][CTX._suggestIdxSql];
+      const enc = encodeURIComponent(sql);
+      location.href = `/sql/console?container=${encodeURIComponent(CTX.container)}&sql=${enc}`;
+    };
+
+    // ----- chart -----
+    function renderTsChart(r) {
+      const el = document.getElementById("ts_chart");
+      if (!el) return;
+      if (!r || !r.rows || !r.rows.length) {
+        el.innerHTML = `<div class="empty">No data.</div>`;
+        return;
+      }
+      const idxTs = r.columns.indexOf("TABLESPACE_NAME");
+      const idxPct = r.columns.indexOf("USED_PERCENT");
+      const idxFree = r.columns.indexOf("USED_MB") >= 0 ? r.columns.indexOf("USED_MB") : -1;
+      const idxSize = r.columns.indexOf("SIZE_MB");
+
+      const rows = [...r.rows].sort((a, b) => asNum(b[idxPct]) - asNum(a[idxPct]));
+      const names = rows.map(row => row[idxTs]);
+      const usedPct = rows.map(row => asNum(row[idxPct]) || 0);
+      const freePct = rows.map(row => 100 - (asNum(row[idxPct]) || 0));
+      const sizeMb = rows.map(row => asNum(row[idxSize]) || 0);
+      const freeMb = rows.map(row => {
+        const sz = asNum(row[idxSize]) || 0;
+        const u = asNum(row[idxFree]) || 0;
+        return Math.max(0, sz - u);
+      });
+
+      const css = getComputedStyle(document.documentElement);
+      const cUsed = css.getPropertyValue('--ts-used').trim() || '#f85149';
+      const cWarn = css.getPropertyValue('--ts-warn').trim() || '#d29922';
+      const cFree = css.getPropertyValue('--ts-free').trim() || '#3fb950';
+      const cFg = css.getPropertyValue('--fg').trim() || '#e6edf3';
+      const cBg = css.getPropertyValue('--bg-soft').trim() || '#161b22';
+
+      // Color-code each bar by severity
+      const colors = usedPct.map(p => p >= 95 ? cUsed : p >= 85 ? cWarn : cFree);
+
+      const data = [{
+        type: 'bar',
+        orientation: 'h',
+        x: usedPct,
+        y: names,
+        marker: { color: colors, line: { color: cBg, width: 1 } },
+        text: usedPct.map(p => p.toFixed(1) + '%'),
+        textposition: 'inside',
+        insidetextanchor: 'end',
+        textfont: { color: '#0d1117', size: 11, family: 'system-ui' },
+        hovertemplate: '<b>%{y}</b><br>used: %{x:.1f}%<br>size: %{customdata[0]:.1f} MB<br>free: %{customdata[1]:.1f} MB<extra></extra>',
+        customdata: rows.map((row, i) => [sizeMb[i], freeMb[i]]),
+      }];
+
+      const layout = {
+        margin: { l: 120, r: 20, t: 10, b: 30 },
+        xaxis: { range: [0, 100], title: { text: 'used %', font: { color: cFg } },
+                 gridcolor: 'rgba(128,128,128,0.15)', tickfont: { color: cFg } },
+        yaxis: { tickfont: { color: cFg, size: 12 }, automargin: true },
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(0,0,0,0)',
+        height: Math.max(280, 50 + 38 * rows.length),
+        showlegend: false,
+        bargap: 0.35,
+      };
+      Plotly.newPlot(el, data, layout, { displayModeBar: false, responsive: true });
+    }
+
+    // ----- fetch + run all -----
+    async function runOne(id) {
+      const url = `/api/alerts/run/${id}?container=${encodeURIComponent(CTX.container)}`;
+      try {
+        const r = await fetchJSON(url);
+        CTX.cards[id] = r;
+      } catch (e) {
+        CTX.cards[id] = { error: String(e), columns: [], rows: [] };
+      }
+    }
+
+    async function runAll() {
+      const ids = ["ts_critical", "ts_warn", "ts_all",
+                   "fs_datafile_pct", "fs_offline", "ts_add_space_suggest"];
+      await Promise.all(ids.map(runOne));
+      renderTsAll();
+      renderTsCritical();
+      renderTsWarn();
+      renderFsHeadroom();
+      renderFsOffline();
+      renderAddSpaceSuggest();
+      renderTsChart(CTX.cards.ts_all);
+    }
+
+    function onContainerChange(v) { location.href = "/alerts/ts?container=" + encodeURIComponent(v); }
+
+    // ----- auto-refresh -----
+    function startAuto() {
+      if (CTX.autoTimer) clearInterval(CTX.autoTimer);
+      CTX.autoTimer = setInterval(() => {
+        if (document.getElementById("auto-refresh").checked) runAll();
+      }, CTX.autoRefreshMs);
+    }
+    document.getElementById("auto-refresh").addEventListener("change", startAuto);
+
+    // ----- initial load -----
+    renderNav();
+    runAll().then(startAuto);
+  </script>
+
+  {% include "_chat_widget.html" %}
+</body>
+</html>

@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OS Commands · Oracle 23ai Monitor</title>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-accent); -webkit-background-clip: text;
+                          background-clip: text; color: transparent;
+                          text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                               border: 1px solid var(--border); border-radius: 6px;
+                               padding: .4rem .6rem; cursor: pointer; font-size: 1rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .group label { display: block; font-size: .85rem; color: var(--fg-dim);
+                             margin: .3rem 0 .25rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .4rem .5rem; font-size: .92rem;
+    }
+    .sidebar .nav-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                         color: var(--fg); text-decoration: none; font-size: .9rem;
+                         border: 1px solid transparent; }
+    .sidebar .nav-link:hover { background: var(--bg-2); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                                 border-color: var(--accent-2); color: var(--accent); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .18; pointer-events: none; }
+    .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem;
+                 position: relative; z-index: 1; flex-wrap: wrap; }
+    .card-head h2 { margin: 0; font-size: 1.1rem; }
+    .card-head .sub { color: var(--fg-mute); font-size: .85rem; }
+    .card-head .right { margin-left: auto; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+    .card-body { position: relative; z-index: 1; }
+
+    .btn { display: inline-flex; align-items: center; gap: .35rem;
+           padding: .45rem .75rem; border: 1px solid var(--border);
+           background: var(--bg-1); color: var(--fg);
+           border-radius: 7px; cursor: pointer; font-size: .9rem; font-weight: 500;
+           transition: border-color .15s, background .15s, transform .12s; }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:active { transform: scale(.98); }
+    .btn.primary { background: var(--grad-accent); color: white; border: none; font-weight: 600;
+                   box-shadow: 0 4px 12px var(--accent-glow); }
+    .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .btn.small { padding: .25rem .55rem; font-size: .82rem; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+    .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px;
+            font-size: .75rem; font-weight: 600; letter-spacing: .03em; }
+    .pill.mute { background: var(--bg-2); color: var(--fg-mute); border: 1px solid var(--border); }
+    .pill.ok   { background: color-mix(in srgb, var(--good) 16%, transparent);
+                 color: var(--good); border: 1px solid var(--good); }
+    .pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent);
+                 color: var(--warn); border: 1px solid var(--warn); }
+    .pill.bad  { background: color-mix(in srgb, var(--bad) 16%, transparent);
+                 color: var(--bad); border: 1px solid var(--bad); }
+
+    .err-banner { background: color-mix(in srgb, var(--bad) 14%, transparent);
+                  border: 1px solid var(--bad); color: var(--bad);
+                  border-radius: 6px; padding: .55rem .8rem; margin-bottom: .8rem;
+                  font-size: .9rem; white-space: pre-wrap; }
+    .warn-banner { background: color-mix(in srgb, var(--warn) 14%, transparent);
+                   border: 1px solid var(--warn); color: var(--warn);
+                   border-radius: 6px; padding: .55rem .8rem; margin-bottom: .8rem;
+                   font-size: .9rem; white-space: pre-wrap; }
+    .empty-banner { color: var(--fg-mute); font-style: italic;
+                    padding: 1rem; text-align: center; }
+
+    pre, code { font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace; }
+    .stdout-pre { background: var(--bg-0); border: 1px solid var(--border-soft);
+                   border-radius: 6px; padding: .6rem .75rem; font-size: .8rem;
+                   line-height: 1.5; max-height: 360px; overflow: auto;
+                   color: var(--fg); white-space: pre-wrap; word-break: break-word;
+                   margin: 0; }
+    .stderr-pre { background: color-mix(in srgb, var(--bad) 8%, var(--bg-0));
+                   border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border-soft));
+                   border-radius: 6px; padding: .6rem .75rem; font-size: .8rem;
+                   line-height: 1.5; max-height: 240px; overflow: auto;
+                   color: var(--bad); white-space: pre-wrap; word-break: break-word;
+                   margin: 0; }
+
+    .spinner { display: inline-block; width: 1rem; height: 1rem;
+               border: 2px solid var(--border); border-top-color: var(--accent);
+               border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Category tabs */
+    .cat-tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .6rem; }
+    .cat-tab { padding: .35rem .75rem; border-radius: 999px; cursor: pointer;
+               font-size: .85rem; border: 1px solid var(--border);
+               background: var(--bg-1); color: var(--fg-dim);
+               user-select: none; transition: all .15s; }
+    .cat-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .cat-tab.active { background: color-mix(in srgb, var(--accent-2) 20%, transparent);
+                       border-color: var(--accent-2); color: var(--accent); font-weight: 600; }
+
+    /* Command cards grid */
+    .cmd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+                gap: .8rem; }
+    .cmd-card { background: var(--bg-1); border: 1px solid var(--border-soft);
+                border-radius: 10px; padding: .85rem 1rem; display: flex;
+                flex-direction: column; gap: .55rem; transition: border-color .15s; }
+    .cmd-card:hover { border-color: var(--accent); }
+    .cmd-card .cmd-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .cmd-card .cmd-emoji { font-size: 1.3rem; }
+    .cmd-card .cmd-label { font-weight: 600; color: var(--fg); font-size: .95rem;
+                           font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .cmd-card .cmd-desc { color: var(--fg-mute); font-size: .82rem; line-height: 1.4; }
+    .cmd-card .cmd-actions { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: auto; }
+    .cmd-card .cmd-output { display: none; margin-top: .35rem; }
+    .cmd-card.expanded .cmd-output { display: block; }
+    .cmd-card .cmd-status { display: flex; gap: .35rem; align-items: center; font-size: .78rem;
+                            color: var(--fg-mute); }
+
+    /* Free-form input */
+    .ff-input { width: 100%; min-height: 80px; resize: vertical;
+                background: var(--bg-0); color: var(--fg);
+                border: 1px solid var(--border); border-radius: 8px;
+                padding: .6rem .8rem; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: .88rem; }
+    .ff-input:focus { outline: none; border-color: var(--accent); }
+    .ff-row { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; }
+    .ff-row .left { flex: 1 1 480px; }
+    .ff-rules { color: var(--fg-mute); font-size: .78rem; line-height: 1.5; }
+    .ff-rules code { background: var(--bg-0); padding: 0 .25rem; border-radius: 3px;
+                     border: 1px solid var(--border-soft); }
+
+    /* Console (sticky bottom-right tab strip) */
+    .console { position: fixed; right: 1rem; bottom: 1rem; width: 460px;
+               max-height: 360px; background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; box-shadow: var(--card-shadow-hi);
+               display: flex; flex-direction: column; z-index: 30; overflow: hidden; }
+    .console-head { display: flex; align-items: center; gap: .4rem; padding: .45rem .7rem;
+                    border-bottom: 1px solid var(--border-soft);
+                    background: var(--bg-2); font-size: .85rem; color: var(--fg-dim); }
+    .console-head .label { font-weight: 600; color: var(--fg); }
+    .console-tabs { display: flex; gap: .25rem; overflow-x: auto; flex: 1;
+                    scrollbar-width: thin; padding: .25rem .45rem;
+                    border-bottom: 1px solid var(--border-soft);
+                    background: var(--bg-2); }
+    .console-tab { padding: .25rem .55rem; border-radius: 6px; cursor: pointer;
+                   font-size: .78rem; color: var(--fg-mute); border: 1px solid transparent;
+                   white-space: nowrap; max-width: 180px;
+                   overflow: hidden; text-overflow: ellipsis; }
+    .console-tab:hover { color: var(--fg); background: var(--bg-3); }
+    .console-tab.active { background: color-mix(in srgb, var(--accent) 14%, transparent);
+                          border-color: var(--accent); color: var(--accent); }
+    .console-body { padding: .5rem .7rem; overflow: auto; max-height: 280px;
+                    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                    font-size: .78rem; line-height: 1.5; white-space: pre-wrap;
+                    word-break: break-word; color: var(--fg); }
+    .console-body .stderr { color: var(--bad); }
+    .console-body .meta { color: var(--fg-mute); font-size: .72rem; }
+    .console.collapsed .console-tabs, .console.collapsed .console-body { display: none; }
+    .console.collapsed { width: auto; }
+    .console-toggle { background: transparent; color: var(--fg-dim); border: 1px solid var(--border);
+                       border-radius: 6px; padding: .15rem .45rem; cursor: pointer; font-size: .8rem; }
+    .console-toggle:hover { color: var(--accent); border-color: var(--accent); }
+    @media (max-width: 720px) { .console { width: calc(100% - 2rem); } }
+  </style>
+  <link rel="stylesheet" href="/static/glass.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">🐚 OS Commands · Oracle 23ai Monitor</span>
+    <span class="crumbs">
+      <a href="/?container={{ container }}">Dashboard</a> ·
+      <span style="color: var(--fg);">/os_commands</span>
+    </span>
+    <span class="spacer"></span>
+    <label style="font-size:.85rem;color:var(--fg-dim);">Container</label>
+    <select id="container-picker" onchange="onContainerChange(this.value)">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.display_name }} ({{ c.id }})</option>
+      {% endfor %}
+    </select>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme">☀️</button>
+    <button class="icon-btn" onclick="loadCatalog()" title="Refresh">↻</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="group">
+        <h3>About</h3>
+        <div style="font-size:.85rem; color:var(--fg-dim); line-height:1.5;">
+          Run OS commands inside the <strong style="color:var(--fg);">{{ container }}</strong> container
+          via <code>docker exec &lt;name&gt; bash -lc '&lt;cmd&gt;'</code>. Output is captured and
+          capped at ~500&nbsp;KB. Free-form commands go through a strict allowlist
+          (see <em>Sanitization rules</em> below).
+        </div>
+      </div>
+      <div class="group">
+        <h3>Other pages</h3>
+        <a class="nav-link" href="/?container={{ container }}">📊 Dashboard</a>
+        <a class="nav-link" href="/server_health?container={{ container }}">🩺 Server Health</a>
+        <a class="nav-link" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+        <a class="nav-link" href="/alerts?container={{ container }}">🚨 Alerts</a>
+        <a class="nav-link" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+        <a class="nav-link" href="/storage?container={{ container }}">💾 Storage</a>
+        <a class="nav-link" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link active" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+        <a class="nav-link" href="/awr?container={{ container }}" style="color:#fb923c;">🧪 AWR Analyzer</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Category tabs -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🗂️ Catalog</h2>
+          <span class="sub">— curated OS commands grouped by category. Click <b>Run</b> on a card to execute against <code id="ct-name">{{ container }}</code>.</span>
+        </div>
+        <div class="card-body">
+          <div id="cat-tabs" class="cat-tabs"></div>
+          <div id="cmd-grid" class="cmd-grid"></div>
+        </div>
+      </section>
+
+      <!-- Free-form command -->
+      <section class="card">
+        <div class="card-head">
+          <h2>⌨️ Free-form command</h2>
+          <span class="sub">— type a single shell command. It is wrapped in <code>bash -lc '…'</code> and run inside the container.</span>
+        </div>
+        <div class="card-body">
+          <div id="ff-warn"></div>
+          <div class="ff-row">
+            <div class="left">
+              <textarea id="ff-input" class="ff-input" placeholder="e.g. df -h | head -20   or   ls -la /tmp   or   free -m"></textarea>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:.4rem;">
+              <label style="font-size:.82rem; color:var(--fg-dim);">Timeout (s)
+                <input id="ff-timeout" type="number" min="1" max="600" value="30" style="width:80px; margin-left:.3rem;
+                       background:var(--bg-0); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:.25rem .4rem;">
+              </label>
+              <button id="ff-run-btn" class="btn primary" onclick="runFreeform()">▶ Run</button>
+              <button class="btn small" onclick="document.getElementById('ff-input').value=''">Clear</button>
+            </div>
+          </div>
+          <div id="ff-output" style="margin-top:.7rem;"></div>
+          <details style="margin-top:.8rem;" open>
+            <summary style="cursor:pointer; color:var(--accent); font-size:.85rem;">🛡️ Sanitization rules</summary>
+            <div class="ff-rules" style="margin-top:.5rem;">
+              The first token (base command) MUST be on the allowlist: <code>cd pwd ls cp mv rm mkdir rmdir cat head tail less more grep awk sed sort uniq wc tr cut tee echo date uname hostname whoami id env set printenv df du free top vmstat iostat mpstat uptime w sar ps pgrep pkill kill netstat ss ip ifconfig route lsof strace ltrace readelf file find locate xargs tput clear history exit true false which whereis opatch crsctl srvctl sqlplus rman expdp impdp exp imp tnsping sqlnet orapki emctl agent listener adrci diagcollector dbca netca asmcmd asm alter system srvconfig</code>.<br>
+              Allowed punctuation: <code>|</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;&gt;</code>, <code>2&gt;</code>, <code>2&gt;&amp;1</code>, <code>-</code> flags, single/double quotes, <code>=</code>, <code>~</code>, <code>/</code>.<br>
+              Allowed chaining: <code>&amp;&amp;</code> (with <code>set -e</code>), <code>||</code>, or <code>;</code> to run multiple steps — e.g. <code>cd /opt/oracle &amp;&amp; ls -ltr</code>, <code>cd /tmp; pwd; ls</code>. Each segment's base command must be on the allowlist.<br>
+              <strong>Blocked:</strong> backticks, <code>$(…)</code>, <code>${…}</code>, newlines, and bare <code>&amp;</code> (background).
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Output Console (sticky) -->
+  <div class="console" id="console">
+    <div class="console-head">
+      <span class="label">🖥️ Output Console</span>
+      <span class="spacer" style="flex:1;"></span>
+      <button class="console-toggle" onclick="clearConsole()">clear</button>
+      <button class="console-toggle" id="console-toggle-btn" onclick="toggleConsole()">▾</button>
+    </div>
+    <div class="console-tabs" id="console-tabs"></div>
+    <div class="console-body" id="console-body">
+      <span style="color: var(--fg-mute); font-style: italic;">Run a command to see output here.</span>
+    </div>
+  </div>
+
+  <script>
+    const CTX = { container: "{{ container }}", catalog: [], activeCategory: "All" };
+
+    function onContainerChange(v) { location.href = "/os_commands?container=" + encodeURIComponent(v); }
+    function esc(s) {
+      return (s == null ? "" : String(s))
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    async function fetchJSON(url, opts) {
+      const r = await fetch(url, opts || {});
+      return await r.json();
+    }
+    async function postJSON(url, body) {
+      const r = await fetch(url, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+      return await r.json();
+    }
+
+    function categoryLabel(s) { return s || "Uncategorized"; }
+    const CATEGORIES_ORDER = ["All", "Files & Directories", "System Resources", "Processes & Network", "Oracle-specific"];
+
+    async function loadCatalog() {
+      const r = await fetchJSON(`/api/os_commands/catalog?container=${encodeURIComponent(CTX.container)}`);
+      CTX.catalog = (r && r.commands) || [];
+      renderCategoryTabs();
+      renderCommandGrid();
+    }
+
+    function renderCategoryTabs() {
+      const tabs = document.getElementById("cat-tabs");
+      const cats = new Set(CTX.catalog.map(c => c.category));
+      const present = CATEGORIES_ORDER.filter(c => c === "All" || cats.has(c));
+      tabs.innerHTML = present.map(c =>
+        `<div class="cat-tab ${c === CTX.activeCategory ? "active" : ""}" data-cat="${esc(c)}" onclick="selectCategory('${esc(c)}')">${esc(c)}</div>`
+      ).join("");
+    }
+
+    function selectCategory(c) {
+      CTX.activeCategory = c;
+      renderCategoryTabs();
+      renderCommandGrid();
+    }
+
+    function renderCommandGrid() {
+      const grid = document.getElementById("cmd-grid");
+      const items = CTX.catalog.filter(c =>
+        CTX.activeCategory === "All" || c.category === CTX.activeCategory
+      );
+      if (!items.length) {
+        grid.innerHTML = `<div class="empty-banner">No commands in this category.</div>`;
+        return;
+      }
+      grid.innerHTML = items.map(c => `
+        <div class="cmd-card" id="card-${esc(c.key)}">
+          <div class="cmd-head">
+            <span class="cmd-emoji">${esc(c.emoji)}</span>
+            <span class="cmd-label">${esc(c.label)}</span>
+            <span class="pill mute">${esc(c.category)}</span>
+            <span class="pill mute">${esc(String(c.timeout))}s</span>
+          </div>
+          <div class="cmd-desc">${esc(c.description)}</div>
+          <div class="cmd-actions">
+            <button class="btn primary small" onclick="runCatalog('${esc(c.key)}', this)">▶ Run</button>
+            <button class="btn small" onclick="toggleCardOutput('${esc(c.key)}')">Show output</button>
+            <button class="btn small" onclick="copyCardOutput('${esc(c.key)}')">Copy</button>
+          </div>
+          <div class="cmd-output" id="out-${esc(c.key)}">
+            <div class="cmd-status" id="status-${esc(c.key)}"></div>
+            <div style="margin-top:.35rem;"><pre class="stdout-pre" id="stdout-${esc(c.key)}"></pre></div>
+            <div id="stderr-wrap-${esc(c.key)}" style="display:none;"><pre class="stderr-pre" id="stderr-${esc(c.key)}"></pre></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function toggleCardOutput(key) {
+      const card = document.getElementById(`card-${key}`);
+      if (card) card.classList.toggle("expanded");
+    }
+    function copyCardOutput(key) {
+      const out = document.getElementById(`stdout-${key}`);
+      if (!out) return;
+      const txt = out.textContent || "";
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      }
+    }
+
+    async function runCatalog(key, btn) {
+      const card = document.getElementById(`card-${key}`);
+      card.classList.add("expanded");
+      const status = document.getElementById(`status-${key}`);
+      const stdoutEl = document.getElementById(`stdout-${key}`);
+      const stderrWrap = document.getElementById(`stderr-wrap-${key}`);
+      const stderrEl = document.getElementById(`stderr-${key}`);
+      stdoutEl.textContent = "";
+      stderrEl.textContent = "";
+      stderrWrap.style.display = "none";
+      status.innerHTML = `<span class="spinner"></span> <span>running…</span>`;
+      if (btn) { btn.disabled = true; const orig = btn.innerHTML; btn.dataset.orig = orig; btn.innerHTML = `<span class="spinner"></span> Running`; }
+      try {
+        const r = await postJSON(
+          `/api/os_commands/run?container=${encodeURIComponent(CTX.container)}`,
+          { key: key }
+        );
+        renderRunResult(key, status, stdoutEl, stderrWrap, stderrEl, r);
+        pushConsoleTab(key, r);
+      } catch (exc) {
+        status.innerHTML = `<span class="pill bad">error</span> ${esc(String(exc))}`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.orig || "▶ Run"; }
+      }
+    }
+
+    async function runFreeform() {
+      const txtEl = document.getElementById("ff-input");
+      const warn = document.getElementById("ff-warn");
+      const out = document.getElementById("ff-output");
+      const btn = document.getElementById("ff-run-btn");
+      const cmd = txtEl.value;
+      warn.innerHTML = "";
+      if (!cmd.trim()) {
+        warn.innerHTML = `<div class="warn-banner">Type a command first.</div>`;
+        return;
+      }
+      const tmo = parseInt(document.getElementById("ff-timeout").value || "30", 10) || 30;
+      btn.disabled = true; const orig = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span> Running`;
+      out.innerHTML = `<div class="cmd-status"><span class="spinner"></span> <span>running…</span></div>
+                       <pre class="stdout-pre"></pre>`;
+      try {
+        const r = await postJSON(
+          `/api/os_commands/run?container=${encodeURIComponent(CTX.container)}`,
+          { cmd: cmd, timeout: tmo }
+        );
+        if (r && r.error && /^(forbidden|empty|missing)/i.test(r.error)) {
+          warn.innerHTML = `<div class="warn-banner">⚠️ ${esc(r.error)}</div>`;
+        }
+        const stdoutEl = out.querySelector(".stdout-pre");
+        out.innerHTML = `
+          <div class="cmd-status">${formatStatus(r)}</div>
+          <pre class="stdout-pre">${esc(r.stdout || "")}</pre>
+          ${r.stderr ? `<pre class="stderr-pre">${esc(r.stderr)}</pre>` : ""}
+        `;
+        pushConsoleTab("freeform:" + (cmd.length > 30 ? cmd.slice(0, 27) + "…" : cmd), r);
+      } catch (exc) {
+        out.innerHTML = `<div class="err-banner">${esc(String(exc))}</div>`;
+      } finally {
+        btn.disabled = false; btn.innerHTML = orig;
+      }
+    }
+
+    function formatStatus(r) {
+      if (!r) return "";
+      const err = r.error ? `<span class="pill bad" title="${esc(r.error)}">error</span>` : "";
+      const rc = `<span class="pill ${r.rc === 0 ? "ok" : (r.rc == null ? "mute" : "warn")}">rc=${esc(r.rc == null ? "—" : r.rc)}</span>`;
+      const el = `<span class="pill mute">${esc(r.elapsed_ms)}ms</span>`;
+      const src = r.source ? `<span class="pill mute">${esc(r.source)}</span>` : "";
+      return err + " " + rc + " " + el + " " + src;
+    }
+
+    function renderRunResult(key, status, stdoutEl, stderrWrap, stderrEl, r) {
+      status.innerHTML = formatStatus(r);
+      stdoutEl.textContent = r.stdout || "";
+      if (r.stderr) {
+        stderrWrap.style.display = "block";
+        stderrEl.textContent = r.stderr;
+      } else {
+        stderrWrap.style.display = "none";
+      }
+    }
+
+    // ----- Sticky Output Console -----
+    const CONSOLE_MAX = 5;
+    const CONSOLE = [];  // [{label, result, ts}]
+    let CONSOLE_ACTIVE = -1;
+
+    function pushConsoleTab(label, r) {
+      const id = "console-" + (CONSOLE.length + 1) + "-" + Date.now();
+      CONSOLE.push({ id, label, result: r });
+      while (CONSOLE.length > CONSOLE_MAX) CONSOLE.shift();
+      CONSOLE_ACTIVE = CONSOLE.length - 1;
+      renderConsole();
+    }
+    function renderConsole() {
+      const tabs = document.getElementById("console-tabs");
+      const body = document.getElementById("console-body");
+      tabs.innerHTML = CONSOLE.map((c, i) =>
+        `<div class="console-tab ${i === CONSOLE_ACTIVE ? "active" : ""}" title="${esc(c.label)}" onclick="setConsoleActive(${i})">${esc(c.label)}</div>`
+      ).join("");
+      if (!CONSOLE.length) {
+        body.innerHTML = `<span style="color: var(--fg-mute); font-style: italic;">Run a command to see output here.</span>`;
+        return;
+      }
+      const c = CONSOLE[CONSOLE_ACTIVE] || CONSOLE[CONSOLE.length - 1];
+      const r = c.result || {};
+      const meta = `<div class="meta">${esc(r.ran_at || "")} · rc=${esc(r.rc == null ? "—" : r.rc)} · ${esc(r.elapsed_ms || 0)}ms · ${esc(r.docker_name || "")}</div>`;
+      const stdout = `<pre class="stdout-pre">${esc(r.stdout || "")}</pre>`;
+      const stderr = r.stderr ? `<pre class="stderr-pre">${esc(r.stderr)}</pre>` : "";
+      const err = r.error ? `<div class="warn-banner" style="margin-bottom:.5rem;">⚠️ ${esc(r.error)}</div>` : "";
+      body.innerHTML = meta + err + stdout + stderr;
+    }
+    function setConsoleActive(i) {
+      CONSOLE_ACTIVE = i;
+      renderConsole();
+    }
+    function clearConsole() {
+      CONSOLE.length = 0;
+      CONSOLE_ACTIVE = -1;
+      renderConsole();
+    }
+    function toggleConsole() {
+      const el = document.getElementById("console");
+      const btn = document.getElementById("console-toggle-btn");
+      el.classList.toggle("collapsed");
+      btn.textContent = el.classList.contains("collapsed") ? "▴" : "▾";
+    }
+
+    document.getElementById("ff-input").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); runFreeform(); }
+    });
+
+    // ----- Theme -----
+    (function () {
+      const saved = localStorage.getItem("om-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+      const btn = document.getElementById("theme-toggle");
+      btn.textContent = document.documentElement.dataset.theme === "light" ? "🌙" : "☀️";
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        document.documentElement.dataset.theme = cur;
+        localStorage.setItem("om-theme", cur);
+        btn.textContent = cur === "light" ? "🌙" : "☀️";
+      });
+    })();
+
+    // ----- Boot -----
+    (async function () { await loadCatalog(); })();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

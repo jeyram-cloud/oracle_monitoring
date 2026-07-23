@@ -1,0 +1,359 @@
+/* ============================================================
+   GLASS — thick glassmorphism overlay
+   Layered ON TOP of the per-page :root theme.  Works in both
+   dark and light modes.  Increases surface "thickness" via:
+     - heavier backdrop-filter blur (24-30px)
+     - layered borders (1px outer + 1px inner highlight)
+     - deeper + softer drop shadow
+     - more generous radius (16px on cards, 14px on buttons)
+     - more padding inside cards/inputs
+     - subtle inner highlight + outer glow on focus
+   Load order: AFTER the page's own inline <style>.
+   ============================================================ */
+
+/* Backdrop-filter needs the page to have a non-flat background.  The
+   inline theme already provides one (radial-gradient on body), so we
+   just deepen it a touch. */
+:root,
+:root[data-theme="dark"] {
+  /* Keep the existing palette; add a couple of glass-specific tokens. */
+  --glass-edge:        rgba(255, 255, 255, 0.10);
+  --glass-edge-strong: rgba(255, 255, 255, 0.22);
+  --glass-fill:        rgba(255, 255, 255, 0.04);
+  --glass-fill-2:      rgba(255, 255, 255, 0.07);
+  --glass-shadow:      0 1px 0 rgba(255, 255, 255, 0.08) inset,
+                       0 2px 4px rgba(0, 0, 0, 0.35),
+                       0 18px 48px rgba(0, 0, 0, 0.55);
+  --glass-shadow-hi:   0 1px 0 rgba(255, 255, 255, 0.14) inset,
+                       0 4px 10px rgba(0, 0, 0, 0.40),
+                       0 28px 72px rgba(0, 0, 0, 0.65);
+  --glass-glow:        0 0 0 1px rgba(88, 166, 255, 0.45),
+                       0 0 24px rgba(88, 166, 255, 0.30);
+}
+:root[data-theme="light"] {
+  --glass-edge:        rgba(15, 23, 42, 0.10);
+  --glass-edge-strong: rgba(15, 23, 42, 0.22);
+  --glass-fill:        rgba(255, 255, 255, 0.55);
+  --glass-fill-2:      rgba(255, 255, 255, 0.72);
+  --glass-shadow:      0 1px 0 rgba(255, 255, 255, 0.85) inset,
+                       0 2px 4px rgba(31, 35, 40, 0.08),
+                       0 18px 48px rgba(31, 35, 40, 0.18);
+  --glass-shadow-hi:   0 1px 0 rgba(255, 255, 255, 0.95) inset,
+                       0 4px 10px rgba(31, 35, 40, 0.10),
+                       0 28px 72px rgba(31, 35, 40, 0.25);
+  --glass-glow:        0 0 0 1px rgba(9, 105, 218, 0.45),
+                       0 0 24px rgba(9, 105, 218, 0.30);
+}
+
+/* === Body backdrop: deeper gradient + two slow-moving blur blobs === */
+body {
+  position: relative;
+  background:
+    radial-gradient(1200px 700px at 15% -10%, var(--accent-glow), transparent 60%),
+    radial-gradient(900px 600px at 110% 0%,  var(--accent-glow), transparent 60%),
+    radial-gradient(1000px 700px at 50% 110%, var(--accent-glow), transparent 60%),
+    var(--bg-0) !important;
+  background-attachment: fixed !important;
+}
+body::before, body::after {
+  content: "";
+  position: fixed;
+  inset: auto;
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(80px);
+  opacity: 0.45;
+  border-radius: 50%;
+}
+body::before {
+  width: 520px; height: 520px; top: -120px; left: 25%;
+  background: radial-gradient(circle, var(--accent), transparent 70%);
+  animation: glass-blob-a 22s ease-in-out infinite;
+}
+body::after {
+  width: 640px; height: 640px; bottom: -180px; right: -120px;
+  background: radial-gradient(circle, var(--accent-2), transparent 70%);
+  animation: glass-blob-b 26s ease-in-out infinite;
+}
+@keyframes glass-blob-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50%      { transform: translate(60px, 40px) scale(1.12); }
+}
+@keyframes glass-blob-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50%      { transform: translate(-50px, -30px) scale(1.10); }
+}
+body > * { position: relative; z-index: 1; }
+
+/* === Sidebar — thick glass slab === */
+aside {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-right: 1px solid var(--glass-edge) !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    12px 0 32px rgba(0, 0, 0, 0.18) !important;
+  padding: 1.2rem 1rem !important;
+}
+:root[data-theme="light"] aside {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    12px 0 32px rgba(31, 35, 40, 0.10) !important;
+}
+
+/* === Container links (sidebar nav) — chunky glass chips === */
+.container-link {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 12px !important;
+  padding: .6rem .8rem !important;
+  margin-bottom: .35rem !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform .15s ease, box-shadow .2s ease, background .2s ease, border-color .2s ease;
+}
+.container-link:hover {
+  background: var(--glass-fill-2) !important;
+  border-color: var(--glass-edge-strong) !important;
+  transform: translateX(2px);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    0 6px 16px rgba(0, 0, 0, 0.22);
+}
+.container-link.active {
+  border-color: var(--accent) !important;
+  background: var(--glass-fill-2) !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    var(--glass-glow);
+}
+
+/* === Header — thick glass bar with deeper shadow + accent underline glow === */
+header {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid var(--glass-edge) !important;
+  border-radius: 0 0 18px 18px !important;
+  padding: 1.1rem 1.5rem !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    0 8px 24px rgba(0, 0, 0, 0.18) !important;
+}
+header::after {
+  opacity: 1 !important;
+  height: 2px !important;
+  filter: drop-shadow(0 0 6px var(--accent));
+}
+
+/* === Cards — the centerpiece: thick frosted slabs === */
+.card {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 18px !important;
+  padding: 1.1rem 1.3rem !important;
+  box-shadow: var(--glass-shadow) !important;
+  transition: transform .22s cubic-bezier(.2,.7,.2,1),
+              box-shadow .22s ease, border-color .22s ease;
+}
+.card::before {
+  background: linear-gradient(160deg, rgba(255,255,255,.10) 0%, transparent 35%) !important;
+  border-radius: inherit;
+}
+.card:hover {
+  transform: translateY(-3px) scale(1.005);
+  box-shadow: var(--glass-shadow-hi) !important;
+  border-color: var(--glass-edge-strong) !important;
+}
+
+/* card h3 — slightly bigger, more presence */
+.card h3 {
+  font-size: 1rem !important;
+  margin-bottom: .8rem !important;
+  letter-spacing: .02em;
+}
+
+/* === Tables — glass with sticky header highlight === */
+table {
+  background: var(--glass-fill) !important;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--glass-edge);
+}
+th {
+  background: var(--glass-fill-2) !important;
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  color: var(--fg-dim) !important;
+  font-weight: 700 !important;
+  padding: .55rem .7rem !important;
+  border-bottom: 1px solid var(--glass-edge-strong) !important;
+  text-transform: uppercase;
+  font-size: .72rem;
+  letter-spacing: .05em;
+}
+td {
+  padding: .45rem .7rem !important;
+  border-bottom: 1px solid var(--glass-edge) !important;
+}
+tbody tr:hover { background: var(--glass-fill-2) !important; }
+tbody tr:last-child td { border-bottom: 0; }
+
+/* === Inputs / selects / textareas — chunky glass === */
+input[type="text"], input[type="number"], input[type="search"],
+select, textarea {
+  background: var(--glass-fill-2) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 10px !important;
+  padding: .55rem .75rem !important;
+  color: var(--fg) !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    0 2px 4px rgba(0, 0, 0, 0.10);
+  transition: border-color .15s ease, box-shadow .2s ease;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    var(--glass-glow) !important;
+}
+
+/* === Tabs — chunky glass pills === */
+.tabs, .ash-subtabs { gap: .35rem !important; }
+.tab, .ash-subtab {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 999px !important;
+  padding: .3rem .75rem !important;
+  color: var(--fg-dim) !important;
+  box-shadow: inset 0 1px 0 var(--glass-edge-strong);
+  transition: all .15s ease;
+}
+.tab:hover, .ash-subtab:hover {
+  color: var(--fg) !important;
+  background: var(--glass-fill-2) !important;
+  border-color: var(--glass-edge-strong) !important;
+}
+.tab.active, .ash-subtab.active {
+  background: var(--grad-accent) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 4px 12px var(--accent-glow);
+}
+
+/* === Header buttons (refresh, theme toggle) — chunky glass === */
+.hdr-btn {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 10px !important;
+  padding: .4rem .7rem !important;
+  color: var(--fg) !important;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-strong),
+    0 2px 4px rgba(0, 0, 0, 0.10);
+  transition: all .15s ease;
+}
+.hdr-btn:hover {
+  background: var(--glass-fill-2) !important;
+  border-color: var(--glass-edge-strong) !important;
+  transform: translateY(-1px);
+}
+.hdr-btn[aria-pressed="true"] {
+  background: var(--grad-accent) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px var(--accent-glow);
+}
+.hdr-clock {
+  background: var(--glass-fill) !important;
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 10px !important;
+  padding: .4rem .7rem !important;
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--glass-edge-strong);
+}
+
+/* === Code / pre / xplan blocks — glass monospace === */
+pre, .xplan-pre, .xplan-block {
+  background: var(--glass-fill) !important;
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 12px !important;
+  padding: .6rem .8rem !important;
+  box-shadow: inset 0 1px 0 var(--glass-edge-strong);
+}
+:root[data-theme="light"] pre,
+:root[data-theme="light"] .xplan-pre,
+:root[data-theme="light"] .xplan-block {
+  background: var(--glass-fill-2) !important;
+}
+
+/* === Icon buttons (max-btn, xplan-max, xplan-full) — glass === */
+.icon-btn, .max-btn, .xplan-max, .xplan-full {
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 8px !important;
+  box-shadow: inset 0 1px 0 var(--glass-edge-strong);
+}
+
+/* === Section title underline + subtle backdrop === */
+.section h2 {
+  padding: .5rem .8rem !important;
+  background: var(--glass-fill) !important;
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 12px !important;
+  display: inline-block;
+  box-shadow: inset 0 1px 0 var(--glass-edge-strong);
+}
+
+/* === Connection banner — still readable on glass === */
+.conn-banner {
+  background: var(--glass-fill-2) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border-radius: 12px !important;
+  border-width: 1px !important;
+}
+
+/* === Scrollbar: subtle glass === */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--glass-edge-strong);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+
+/* === Chatbot widget surfaces — give them glass too === */
+#chat-bubble {
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+}
+#chat-panel {
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+}

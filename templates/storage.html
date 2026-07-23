@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Storage · Oracle 23ai Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <style>
+    :root, :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-0:#0d1117; --bg-1:#11161d; --bg-2:#161b22; --bg-3:#1c2128;
+      --border:#30363d; --border-soft:#21262d;
+      --fg:#e6edf3; --fg-dim:#aab2bd; --fg-mute:#6e7681;
+      --accent:#58a6ff; --accent-2:#1f6feb; --accent-glow:rgba(88,166,255,.45);
+      --good:#3fb950; --warn:#d29922; --bad:#f85149;
+      --ts-used:#f85149; --ts-free:#3fb950; --ts-total:#58a6ff;
+      --fs-used:#d29922; --fs-free:#3fb950; --fs-total:#8957e5;
+      --card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.45);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.4),0 22px 50px rgba(0,0,0,.6);
+      --grad-card:linear-gradient(160deg,#161b22 0%,#11161d 100%);
+      --grad-header:linear-gradient(160deg,#161b22 0%,#0d1117 100%);
+      --grad-accent:linear-gradient(135deg,#1f6feb 0%,#58a6ff 100%);
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0:#f6f8fa; --bg-1:#ffffff; --bg-2:#ffffff; --bg-3:#f0f3f6;
+      --border:#d0d7de; --border-soft:#e6ebf0;
+      --fg:#1f2328; --fg-dim:#3f4750; --fg-mute:#8c959f;
+      --accent:#0969da; --accent-2:#218bff; --accent-glow:rgba(9,105,218,.30);
+      --good:#1a7f37; --warn:#9a6700; --bad:#cf222e;
+      --ts-used:#cf222e; --ts-free:#1a7f37; --ts-total:#0969da;
+      --fs-used:#9a6700; --fs-free:#1a7f37; --fs-total:#8250df;
+      --card-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 1px 2px rgba(31,35,40,.08),0 10px 28px rgba(31,35,40,.10);
+      --card-shadow-hi:0 1px 0 rgba(255,255,255,.8) inset,0 4px 14px rgba(31,35,40,.10),0 22px 50px rgba(31,35,40,.20);
+      --grad-card:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-header:linear-gradient(160deg,#ffffff 0%,#f6f8fa 100%);
+      --grad-accent:linear-gradient(135deg,#0969da 0%,#218bff 100%);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+           background: var(--bg-0); color: var(--fg);
+           background-image: radial-gradient(ellipse 80% 50% at 20% 0%, var(--accent-glow) 0%, transparent 60%),
+                             radial-gradient(ellipse 60% 50% at 90% 100%, var(--accent-glow) 0%, transparent 65%);
+           background-attachment: fixed;
+           font-size: 16px; }
+
+    header.topbar { display: flex; align-items: center; gap: 1rem;
+                    padding: .7rem 1.2rem; background: var(--grad-header);
+                    border-bottom: 1px solid var(--border);
+                    position: sticky; top: 0; z-index: 20; }
+    header.topbar .logo { font-weight: 700; font-size: 1.15rem;
+                          background: var(--grad-accent); -webkit-background-clip: text;
+                          background-clip: text; color: transparent;
+                          text-shadow: 0 1px 0 rgba(0,0,0,.15); }
+    header.topbar .crumbs { color: var(--fg-dim); font-size: .9rem; }
+    header.topbar .crumbs a { color: var(--accent); text-decoration: none; }
+    header.topbar .crumbs a:hover { text-decoration: underline; }
+    header.topbar .spacer { flex: 1; }
+    header.topbar select { background: var(--bg-1); color: var(--fg);
+                           border: 1px solid var(--border); border-radius: 6px;
+                           padding: .4rem .55rem; font-size: .92rem; }
+    header.topbar .icon-btn { background: var(--bg-1); color: var(--fg);
+                               border: 1px solid var(--border); border-radius: 6px;
+                               padding: .4rem .6rem; cursor: pointer; font-size: 1rem; }
+    header.topbar .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .layout { display: grid; grid-template-columns: 280px 1fr; gap: 1rem;
+              padding: 1.1rem; max-width: 1700px; margin: 0 auto; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar { background: var(--grad-card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 1rem 1.1rem;
+               box-shadow: var(--card-shadow); align-self: start;
+               position: sticky; top: 4.2rem; max-height: calc(100vh - 5.2rem); overflow: auto; }
+    .sidebar h3 { margin: 0 0 .6rem 0; font-size: .85rem;
+                  text-transform: uppercase; letter-spacing: .08em; color: var(--fg-dim); }
+    .sidebar .group { margin-bottom: 1.1rem; }
+    .sidebar .group label { display: block; font-size: .85rem; color: var(--fg-dim);
+                             margin: .3rem 0 .25rem; }
+    .sidebar .group input, .sidebar .group select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .4rem .5rem; font-size: .92rem;
+    }
+    .sidebar .group .row { display: flex; gap: .4rem; }
+    .sidebar .group .row > * { flex: 1; }
+    .sidebar .btn { width: 100%; padding: .55rem .7rem; border: 1px solid var(--border);
+                    background: var(--bg-1); color: var(--fg);
+                    border-radius: 7px; cursor: pointer; font-size: .92rem; font-weight: 500;
+                    transition: border-color .15s ease, transform .12s ease, background .15s ease;
+                    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+                    text-decoration: none; }
+    .sidebar .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sidebar .btn:active { transform: scale(.98); }
+    .sidebar .btn.primary { background: var(--grad-accent);
+                             color: white; border: none; font-weight: 600;
+                             box-shadow: 0 4px 12px var(--accent-glow); }
+    .sidebar .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .sidebar .nav-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                         color: var(--fg); text-decoration: none; font-size: .9rem;
+                         border: 1px solid transparent; }
+    .sidebar .nav-link:hover { background: var(--bg-2); }
+    .sidebar .nav-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                                 border-color: var(--accent-2); color: var(--accent); }
+    .sidebar .policy { font-size: .82rem; color: var(--fg-mute); padding: .55rem .65rem;
+                       background: var(--bg-2); border-radius: 6px; border: 1px dashed var(--border); }
+    .sidebar .policy strong { color: var(--fg-dim); }
+
+    .main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .card { background: var(--grad-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1.1rem 1.2rem;
+            box-shadow: var(--card-shadow);
+            transition: box-shadow .2s ease, border-color .2s ease;
+            position: relative; overflow: hidden; }
+    .card::before { content: ""; position: absolute; inset: 0;
+                     background: radial-gradient(120% 60% at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+                     opacity: .18; pointer-events: none; }
+    .card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem;
+                 position: relative; z-index: 1; }
+    .card-head h2 { margin: 0; font-size: 1.1rem; }
+    .card-head .sub { color: var(--fg-mute); font-size: .85rem; }
+    .card-head .right { margin-left: auto; display: flex; gap: .4rem; }
+    .card-body { position: relative; z-index: 1; }
+
+    .btn { display: inline-flex; align-items: center; gap: .35rem;
+           padding: .45rem .75rem; border: 1px solid var(--border);
+           background: var(--bg-1); color: var(--fg);
+           border-radius: 7px; cursor: pointer; font-size: .9rem; font-weight: 500;
+           transition: border-color .15s, background .15s, transform .12s; }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:active { transform: scale(.98); }
+    .btn.primary { background: var(--grad-accent); color: white; border: none; font-weight: 600;
+                   box-shadow: 0 4px 12px var(--accent-glow); }
+    .btn.primary:hover { filter: brightness(1.1); color: white; }
+    .btn.success { background: linear-gradient(135deg,#1a7f37,#2da44e);
+                   color: white; border: none; font-weight: 600; }
+    .btn.danger { background: linear-gradient(135deg,#b62324,#cf222e);
+                  color: white; border: none; font-weight: 600; }
+    .btn.small { padding: .25rem .55rem; font-size: .82rem; }
+    .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+    .pill { display: inline-block; padding: .1rem .5rem; border-radius: 999px;
+            font-size: .75rem; font-weight: 600; letter-spacing: .03em; }
+    .pill.ok { background: color-mix(in srgb, var(--good) 16%, transparent);
+               color: var(--good); border: 1px solid var(--good); }
+    .pill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent);
+                 color: var(--warn); border: 1px solid var(--warn); }
+    .pill.bad { background: color-mix(in srgb, var(--bad) 16%, transparent);
+                color: var(--bad); border: 1px solid var(--bad); }
+    .pill.mute { background: var(--bg-2); color: var(--fg-mute); border: 1px solid var(--border); }
+
+    .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .table th, .table td { padding: .55rem .7rem; text-align: left;
+                            border-bottom: 1px solid var(--border-soft); }
+    .table th { background: var(--bg-2); color: var(--fg-dim);
+                font-weight: 600; font-size: .78rem;
+                text-transform: uppercase; letter-spacing: .06em; }
+    .table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+    .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .table .err { color: var(--bad); }
+
+    /* Inline stacked bar (used in tablespace rows) */
+    .bar { display: flex; height: 18px; width: 100%; min-width: 220px;
+           border-radius: 6px; overflow: hidden; background: var(--bg-2);
+           border: 1px solid var(--border-soft); }
+    .bar > span { display: block; height: 100%; }
+    .bar .seg-used { background: var(--ts-used); }
+    .bar .seg-free { background: var(--ts-free); }
+
+    /* Modal */
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55);
+             display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal.open { display: flex; }
+    .modal .box { background: var(--grad-card); border: 1px solid var(--border);
+                  border-radius: 14px; padding: 1.2rem 1.4rem; max-width: 560px; width: 92%;
+                  box-shadow: var(--card-shadow-hi); }
+    .modal h3 { margin: 0 0 .35rem 0; font-size: 1.15rem; }
+    .modal p.sub { margin: 0 0 .9rem 0; color: var(--fg-dim); font-size: .9rem; }
+    .modal .field { margin-bottom: .8rem; }
+    .modal .field label { display: block; font-size: .82rem; color: var(--fg-dim);
+                          margin-bottom: .25rem; }
+    .modal .field input, .modal .field select {
+      width: 100%; background: var(--bg-1); color: var(--fg);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: .45rem .55rem; font-size: .95rem; }
+    .modal .actions { display: flex; gap: .5rem; margin-top: 1rem; justify-content: flex-end; }
+    .modal .err-banner { background: color-mix(in srgb, var(--bad) 14%, transparent);
+                         border: 1px solid var(--bad); color: var(--bad);
+                         border-radius: 6px; padding: .55rem .8rem; margin-top: .6rem;
+                         font-size: .9rem; white-space: pre-wrap; }
+    .modal .ok-banner { background: color-mix(in srgb, var(--good) 14%, transparent);
+                        border: 1px solid var(--good); color: var(--good);
+                        border-radius: 6px; padding: .55rem .8rem; margin-top: .6rem;
+                        font-size: .9rem; }
+    .modal .warn-banner { background: color-mix(in srgb, var(--warn) 14%, transparent);
+                          border: 1px solid var(--warn); color: var(--warn);
+                          border-radius: 6px; padding: .55rem .8rem; margin-top: .6rem;
+                          font-size: .9rem; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+    .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--fg-dim);
+              margin: .4rem 0 0 0; }
+    .legend .swatch { display: inline-block; width: 12px; height: 12px;
+                      border-radius: 3px; vertical-align: -1px; margin-right: .3rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="logo">💾 Storage · Oracle 23ai Monitor</span>
+    <span class="crumbs">
+      <a href="/?container={{ container }}">Dashboard</a> ·
+      <span style="color: var(--fg);">/storage</span>
+    </span>
+    <span class="spacer"></span>
+    <label style="font-size:.85rem;color:var(--fg-dim);">Container</label>
+    <select id="container-picker" onchange="onContainerChange(this.value)">
+      {% for c in containers %}
+        <option value="{{ c.id }}" {% if c.id == container %}selected{% endif %}>{{ c.display_name }} ({{ c.id }})</option>
+      {% endfor %}
+    </select>
+    <button class="icon-btn" id="theme-toggle" title="Toggle theme">☀️</button>
+    <button class="icon-btn" onclick="location.reload()" title="Refresh">↻</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="group">
+        <h3>Actions</h3>
+        <button class="btn primary" onclick="openAddModal()">＋ Add datafile</button>
+      </div>
+      <div class="group">
+        <h3>Validation policy</h3>
+        <div class="policy">
+          • Add datafile requires ≥ <strong>{{ policy.min_fs_free_gb }} GB</strong> free on the file system.<br>
+          • Resize refuses if the datafile is already ≥ <strong>{{ policy.max_datafile_gb }} GB</strong>.
+        </div>
+      </div>
+      <div class="group">
+        <h3>Legend</h3>
+        <div class="legend">
+          <span><span class="swatch" style="background:var(--ts-total);"></span> Total (tablespace)</span>
+          <span><span class="swatch" style="background:var(--ts-used);"></span> Used</span>
+          <span><span class="swatch" style="background:var(--ts-free);"></span> Free</span>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Other pages</h3>
+        <a class="nav-link" href="/?container={{ container }}">📊 Dashboard</a>
+        <a class="nav-link" href="/server_health?container={{ container }}">🩺 Server Health</a>
+        <a class="nav-link" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+        <a class="nav-link" href="/alerts?container={{ container }}">🚨 Alerts</a>
+        <a class="nav-link" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+        <a class="nav-link" href="/storage?container={{ container }}">💾 Storage</a>
+        <a class="nav-link" href="/partitions?container={{ container }}">🧩 Partitions</a>
+        <a class="nav-link" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Tablespace overview -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📦 Tablespaces</h2>
+          <span class="sub" id="ts-sub">— total / used / free GB per tablespace</span>
+          <span class="right">
+            <button class="btn small" onclick="loadOverview()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <div id="ts-chart" style="min-height: 280px;"></div>
+          <table class="table" id="ts-table" style="margin-top: 1rem;">
+            <thead>
+              <tr>
+                <th>Tablespace</th>
+                <th>Status</th>
+                <th>Total GB</th>
+                <th>Used GB</th>
+                <th>Free GB</th>
+                <th>% Used</th>
+                <th style="width: 30%;">Distribution</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Filesystem -->
+      <section class="card">
+        <div class="card-head">
+          <h2>🗄️ Filesystem (datafile locations)</h2>
+          <span class="sub" id="fs-sub">— df inside the container</span>
+          <span class="right">
+            <button class="btn small" onclick="loadFilesystem()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <table class="table" id="fs-table">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Size GB</th>
+                <th>Used GB</th>
+                <th>Avail GB</th>
+                <th>Use %</th>
+                <th>Mount</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="legend" style="margin-top:.8rem;">
+            <span><span class="swatch" style="background:var(--fs-total);"></span> Size</span>
+            <span><span class="swatch" style="background:var(--fs-used);"></span> Used</span>
+            <span><span class="swatch" style="background:var(--fs-free);"></span> Avail (must be ≥ {{ policy.min_fs_free_gb }} GB to add datafile)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Datafiles -->
+      <section class="card">
+        <div class="card-head">
+          <h2>📄 Datafiles</h2>
+          <span class="sub" id="df-sub">— per datafile: current size, maxsize, autoextend</span>
+          <span class="right">
+            <button class="btn small" onclick="loadDatafiles()">↻ Refresh</button>
+          </span>
+        </div>
+        <div class="card-body">
+          <table class="table" id="df-table">
+            <thead>
+              <tr>
+                <th>File name</th>
+                <th>Tablespace</th>
+                <th>Size GB</th>
+                <th>Used GB</th>
+                <th>Free MB</th>
+                <th>Maxsize</th>
+                <th>Autoextend</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add datafile modal -->
+  <div class="modal" id="add-modal">
+    <div class="box">
+      <h3>＋ Add datafile</h3>
+      <p class="sub" id="add-sub">Choose the tablespace, file location and size. The server checks the file system first.</p>
+      <div class="field">
+        <label>Tablespace</label>
+        <select id="add-tablespace"></select>
+      </div>
+      <div class="field">
+        <label>File name (full path)</label>
+        <input id="add-file" type="text" placeholder="/opt/oracle/oradata/FREE/FREEPDB1/users02.dbf">
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>Size (MB)</label>
+          <input id="add-size" type="number" min="1" value="100">
+        </div>
+        <div class="field">
+          <label>Autoextend</label>
+          <select id="add-auto">
+            <option value="off">off</option>
+            <option value="on">on</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="add-maxsize-field" style="display:none;">
+        <label>Maxsize (MB) — required if autoextend = on</label>
+        <input id="add-maxsize" type="number" min="1" placeholder="500">
+      </div>
+      <div id="add-result"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal('add-modal')">Cancel</button>
+        <button class="btn primary" onclick="submitAdd()">Add datafile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resize datafile modal -->
+  <div class="modal" id="resize-modal">
+    <div class="box">
+      <h3>↔ Resize datafile</h3>
+      <p class="sub" id="resize-sub"></p>
+      <div class="field">
+        <label>Current size</label>
+        <input id="resize-current" type="text" disabled>
+      </div>
+      <div class="field">
+        <label>New size (MB)</label>
+        <input id="resize-new" type="number" min="1">
+      </div>
+      <div id="resize-result"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal('resize-modal')">Cancel</button>
+        <button class="btn primary" onclick="submitResize()">Resize</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CTX = {
+      container: "{{ container }}",
+      policy: { min_fs_free_gb: {{ policy.min_fs_free_gb }}, max_datafile_gb: {{ policy.max_datafile_gb }} },
+      overview: [],
+      datafiles: [],
+      filesystem: [],
+    };
+
+    function onContainerChange(v) { location.href = "/storage?container=" + encodeURIComponent(v); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function fmtGb(n) { return (Math.round(n * 100) / 100).toFixed(2); }
+    function fmtMb(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+    function fmtPct(n) { return (Math.round(n * 10) / 10).toFixed(1) + "%"; }
+    function esc(s) { return (s == null ? "" : String(s)).replace(/[<>&"']/g, c =>
+        ({ "<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&#39;" }[c])); }
+    function numOr0(s) { const n = Number(s); return Number.isFinite(n) ? n : 0; }
+
+    async function fetchJSON(url, opts) {
+      const r = await fetch(url, opts);
+      return await r.json();
+    }
+
+    function statusPill(s) {
+      const c = String(s || "").toUpperCase();
+      if (c === "ONLINE" || c === "AVAILABLE") return `<span class="pill ok">${esc(s)}</span>`;
+      if (c === "READ ONLY") return `<span class="pill warn">${esc(s)}</span>`;
+      if (c === "OFFLINE" || c === "INVALID") return `<span class="pill bad">${esc(s)}</span>`;
+      return `<span class="pill mute">${esc(s)}</span>`;
+    }
+    function pctPill(p) {
+      const n = Number(p) || 0;
+      if (n >= 90) return `<span class="pill bad">${fmtPct(n)}</span>`;
+      if (n >= 75) return `<span class="pill warn">${fmtPct(n)}</span>`;
+      return `<span class="pill ok">${fmtPct(n)}</span>`;
+    }
+
+    // ---------- Tablespace overview ----------
+    async function loadOverview() {
+      const r = await fetchJSON(`/api/storage/overview?container=${encodeURIComponent(CTX.container)}`);
+      CTX.overview = r.rows || [];
+      renderTsTable();
+      renderTsChart();
+      document.getElementById("ts-sub").textContent =
+        `${CTX.overview.length} tablespaces · ${CTX.overview.reduce((a,b)=>a+numOr0(b.gb_total),0).toFixed(2)} GB total`;
+    }
+
+    function renderTsTable() {
+      const tbody = document.querySelector("#ts-table tbody");
+      tbody.innerHTML = "";
+      for (const r of CTX.overview) {
+        const tot = numOr0(r.gb_total);
+        const used = numOr0(r.gb_used);
+        const free = numOr0(r.gb_free);
+        const pct = numOr0(r.pct_used);
+        const usedPct = tot > 0 ? (used / tot) * 100 : 0;
+        const freePct = Math.max(0, 100 - usedPct);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${esc(r.tablespace)}</strong></td>
+          <td>${statusPill(r.status)}</td>
+          <td class="num">${fmtGb(tot)}</td>
+          <td class="num">${fmtGb(used)}</td>
+          <td class="num">${fmtGb(free)}</td>
+          <td class="num">${pctPill(pct)}</td>
+          <td>
+            <div class="bar" title="Used ${usedPct.toFixed(1)}% / Free ${freePct.toFixed(1)}%">
+              <span class="seg-used" style="width:${usedPct.toFixed(2)}%;"></span>
+              <span class="seg-free" style="width:${freePct.toFixed(2)}%;"></span>
+            </div>
+          </td>
+          <td class="num">
+            <button class="btn small" onclick='openAddModal("${esc(r.tablespace)}")'>＋</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderTsChart() {
+      const rows = CTX.overview.slice().sort((a,b)=>numOr0(b.gb_total)-numOr0(a.gb_total));
+      const names = rows.map(r => r.tablespace);
+      const used = rows.map(r => numOr0(r.gb_used));
+      const free = rows.map(r => numOr0(r.gb_free));
+      const total = rows.map(r => numOr0(r.gb_total));
+      const isLight = document.documentElement.dataset.theme === "light";
+      const fg = isLight ? "#1f2328" : "#e6edf3";
+      const grid = isLight ? "#d0d7de" : "#30363d";
+      const traceUsed = {
+        type: "bar", orientation: "h",
+        x: used, y: names, name: "Used",
+        marker: { color: getCss("--ts-used") },
+        hovertemplate: "<b>%{y}</b><br>Used: %{x:.2f} GB<extra></extra>",
+      };
+      const traceFree = {
+        type: "bar", orientation: "h",
+        x: free, y: names, name: "Free",
+        marker: { color: getCss("--ts-free") },
+        hovertemplate: "<b>%{y}</b><br>Free: %{x:.2f} GB<extra></extra>",
+      };
+      const layout = {
+        barmode: "stack",
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+        font: { color: fg }, height: 320,
+        margin: { l: 110, r: 20, t: 30, b: 40 },
+        xaxis: { title: "GB", gridcolor: grid, zerolinecolor: grid },
+        yaxis: { automargin: true },
+        legend: { orientation: "h", y: -0.2 },
+      };
+      Plotly.newPlot("ts-chart", [traceUsed, traceFree], layout, {displayModeBar: false, responsive: true});
+    }
+
+    function getCss(varName) {
+      return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    }
+
+    // ---------- Filesystem ----------
+    async function loadFilesystem() {
+      const r = await fetchJSON(`/api/storage/filesystem?container=${encodeURIComponent(CTX.container)}`);
+      CTX.filesystem = r.rows || [];
+      const tbody = document.querySelector("#fs-table tbody");
+      tbody.innerHTML = "";
+      for (const f of CTX.filesystem) {
+        if (f.error) {
+          tbody.insertAdjacentHTML("beforeend",
+            `<tr><td>${esc(f.path)}</td><td colspan="5" class="err">${esc(f.error)}</td></tr>`);
+          continue;
+        }
+        const usedPct = numOr0(f.use_pct);
+        const avail = numOr0(f.avail_gb);
+        const ok = avail >= CTX.policy.min_fs_free_gb;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${esc(f.path)}</code></td>
+          <td class="num">${fmtGb(numOr0(f.size_gb))}</td>
+          <td class="num">${fmtGb(numOr0(f.used_gb))}</td>
+          <td class="num">${ok
+              ? `<span class="pill ok">${fmtGb(avail)}</span>`
+              : `<span class="pill bad" title="below policy (${CTX.policy.min_fs_free_gb} GB)">${fmtGb(avail)}</span>`}</td>
+          <td class="num">${usedPct >= 90 ? '<span class="pill bad">'+usedPct+'%</span>' : usedPct >= 75 ? '<span class="pill warn">'+usedPct+'%</span>' : usedPct+'%'}</td>
+          <td>${esc(f.mount)}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+      document.getElementById("fs-sub").textContent =
+        `${CTX.filesystem.length} datafile director${CTX.filesystem.length === 1 ? "y" : "ies"} · policy min free = ${CTX.policy.min_fs_free_gb} GB`;
+    }
+
+    // ---------- Datafiles ----------
+    async function loadDatafiles() {
+      const r = await fetchJSON(`/api/storage/datafiles?container=${encodeURIComponent(CTX.container)}`);
+      CTX.datafiles = r.rows || [];
+      const tbody = document.querySelector("#df-table tbody");
+      tbody.innerHTML = "";
+      for (const f of CTX.datafiles) {
+        const cur = numOr0(f.gb);
+        const max = f.has_maxsize ? numOr0(f.gb_maxsize) : null;
+        const atCeiling = cur >= CTX.policy.max_datafile_gb;
+        const maxsizeCell = max === null
+          ? '<span class="pill mute">UNLIMITED</span>'
+          : (atCeiling
+              ? `<span class="pill bad" title="at policy ceiling">${fmtGb(max)} GB</span>`
+              : `<span class="pill ok">${fmtGb(max)} GB</span>`);
+        const ae = String(f.autoextend).toUpperCase() === "YES"
+          ? '<span class="pill ok">ON</span>'
+          : '<span class="pill mute">OFF</span>';
+        const freeMb = numOr0(f.mb_free);
+        const tbody_html = `
+          <td><code>${esc(f.file_name)}</code></td>
+          <td>${esc(f.tablespace)}</td>
+          <td class="num">${fmtGb(cur)}</td>
+          <td class="num">${fmtGb(cur - freeMb/1024)}</td>
+          <td class="num">${fmtMb(freeMb)}</td>
+          <td class="num">${maxsizeCell}</td>
+          <td>${ae}</td>
+          <td class="num">
+            <button class="btn small" onclick='openResizeModal(${JSON.stringify(f).replace(/'/g, "&#39;")})'
+                    ${atCeiling ? 'title="at policy ceiling; resize refused"' : ''}>
+              ↔ Resize
+            </button>
+            <button class="btn small" onclick='openAddModal("${esc(f.tablespace)}")'>＋</button>
+          </td>
+        `;
+        const tr = document.createElement("tr");
+        tr.innerHTML = tbody_html;
+        tbody.appendChild(tr);
+      }
+      document.getElementById("df-sub").textContent =
+        `${CTX.datafiles.length} datafiles · policy ceiling = ${CTX.policy.max_datafile_gb} GB`;
+    }
+
+    // ---------- Add modal ----------
+    function openAddModal(tablespace) {
+      // Populate tablespace select from overview
+      const sel = document.getElementById("add-tablespace");
+      sel.innerHTML = "";
+      for (const r of CTX.overview) {
+        const opt = document.createElement("option");
+        opt.value = r.tablespace;
+        // Mark bigfile tablespaces so the user knows Add will be refused.
+        const tag = String(r.bigfile || "").toUpperCase() === "YES"
+          ? " · BIGFILE — use Resize"
+          : "";
+        opt.textContent = `${r.tablespace} (${fmtGb(numOr0(r.gb_total))} GB${tag})`;
+        if (tablespace && r.tablespace === tablespace) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      // Default file name
+      const t = tablespace || sel.value || "USERS";
+      const dir = CTX.datafiles[0]?.file_name?.split("/").slice(0,-1).join("/") || "/opt/oracle/oradata";
+      const stem = (t || "users").toLowerCase().replace(/[^a-z0-9]/g,"");
+      document.getElementById("add-file").value = `${dir}/${stem}02.dbf`;
+      document.getElementById("add-size").value = 100;
+      document.getElementById("add-auto").value = "off";
+      document.getElementById("add-maxsize").value = "";
+      document.getElementById("add-maxsize-field").style.display = "none";
+      document.getElementById("add-result").innerHTML = "";
+      // Pre-flight hint if selected tablespace is bigfile
+      const selected = CTX.overview.find(r => r.tablespace === sel.value);
+      if (selected && String(selected.bigfile || "").toUpperCase() === "YES") {
+        document.getElementById("add-result").innerHTML =
+          '<div class="warn-banner">⚠ Selected tablespace is BIGFILE — only Resize is allowed. Click "Resize" in the datafiles table instead.</div>';
+      }
+      document.getElementById("add-modal").classList.add("open");
+    }
+
+    document.getElementById("add-tablespace").addEventListener("change", (e) => {
+      const ts = e.target.value;
+      const r = CTX.overview.find(x => x.tablespace === ts);
+      if (r && String(r.bigfile || "").toUpperCase() === "YES") {
+        document.getElementById("add-result").innerHTML =
+          '<div class="warn-banner">⚠ BIGFILE tablespace — Add is refused. Use "Resize" on the datafile row instead.</div>';
+      } else {
+        document.getElementById("add-result").innerHTML = "";
+      }
+    });
+
+    document.getElementById("add-auto").addEventListener("change", (e) => {
+      document.getElementById("add-maxsize-field").style.display =
+        e.target.value === "on" ? "" : "none";
+    });
+
+    async function submitAdd() {
+      const payload = {
+        container: CTX.container,
+        tablespace: document.getElementById("add-tablespace").value,
+        file_name: document.getElementById("add-file").value,
+        size_mb: numOr0(document.getElementById("add-size").value),
+        autoextend: document.getElementById("add-auto").value === "on",
+        maxsize_mb: numOr0(document.getElementById("add-maxsize").value) || null,
+      };
+      // Client-side guard: refuse submission when the selected tablespace is BIGFILE.
+      const tsRow = CTX.overview.find(r => r.tablespace === payload.tablespace);
+      if (tsRow && String(tsRow.bigfile || "").toUpperCase() === "YES") {
+        const out = document.getElementById("add-result");
+        out.innerHTML = `<div class="err-banner">✗ ${payload.tablespace} is a BIGFILE tablespace — cannot add a second datafile. Close this and use the <b>↔ Resize</b> button on the existing datafile row instead.</div>`;
+        return;
+      }
+      const out = document.getElementById("add-result");
+      out.innerHTML = '<span style="color:var(--fg-dim);">Submitting…</span>';
+      const r = await fetchJSON("/api/storage/add_datafile", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        out.innerHTML = `<div class="ok-banner">✓ Added. <code>${esc(r.sql)}</code></div>`;
+        await loadDatafiles(); await loadOverview(); await loadFilesystem();
+      } else {
+        out.innerHTML = `<div class="err-banner">✗ ${esc(r.error)} <span style="color:var(--fg-mute);"> [${esc(r.stage || "")}]</span></div>`;
+      }
+    }
+
+    // ---------- Resize modal ----------
+    let _resizeTarget = null;
+    function openResizeModal(f) {
+      _resizeTarget = f;
+      const cur = numOr0(f.gb);
+      document.getElementById("resize-sub").textContent = `Resize ${f.file_name}`;
+      document.getElementById("resize-current").value = `${fmtGb(cur)} GB`;
+      const proposed = Math.min(Math.max(Math.round(cur * 1024 * 1.5), 100),
+                                CTX.policy.max_datafile_gb * 1024);
+      document.getElementById("resize-new").value = proposed;
+      document.getElementById("resize-new").max = CTX.policy.max_datafile_gb * 1024;
+      document.getElementById("resize-result").innerHTML = "";
+      document.getElementById("resize-modal").classList.add("open");
+    }
+
+    async function submitResize() {
+      if (!_resizeTarget) return;
+      const payload = {
+        container: CTX.container,
+        file_name: _resizeTarget.file_name,
+        new_size_mb: numOr0(document.getElementById("resize-new").value),
+      };
+      const out = document.getElementById("resize-result");
+      out.innerHTML = '<span style="color:var(--fg-dim);">Submitting…</span>';
+      const r = await fetchJSON("/api/storage/resize_datafile", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        out.innerHTML = `<div class="ok-banner">✓ Resized. <code>${esc(r.sql)}</code></div>`;
+        await loadDatafiles(); await loadOverview();
+      } else {
+        out.innerHTML = `<div class="err-banner">✗ ${esc(r.error)} <span style="color:var(--fg-mute);"> [${esc(r.stage || "")}]</span></div>`;
+      }
+    }
+
+    // ---------- Theme ----------
+    (function () {
+      const saved = localStorage.getItem("om-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+      const btn = document.getElementById("theme-toggle");
+      btn.textContent = document.documentElement.dataset.theme === "light" ? "🌙" : "☀️";
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        document.documentElement.dataset.theme = cur;
+        localStorage.setItem("om-theme", cur);
+        btn.textContent = cur === "light" ? "🌙" : "☀️";
+        if (CTX.overview.length) renderTsChart();
+      });
+    })();
+
+    // ---------- Boot ----------
+    (async function () {
+      await loadOverview();
+      await loadFilesystem();
+      await loadDatafiles();
+    })();
+  </script>
+  {% include "_chat_widget.html" %}
+</body>
+</html>

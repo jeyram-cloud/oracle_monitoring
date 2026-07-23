@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SQL Console — {{ container }}</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg-0: #0d1117; --bg-1: #161b22; --bg-2: #1c2128; --bg-3: #21262d;
+      --border: #30363d; --border-soft: #21262d;
+      --fg: #e6edf3; --fg-dim: #8b949e; --fg-mute: #6e7681;
+      --accent: #58a6ff; --accent-2: #1f6feb; --accent-glow: rgba(88,166,255,.35);
+      --good: #56d364; --warn: #d29922; --bad: #f85149;
+      --grad-header: linear-gradient(135deg, #0d1117 0%, #161b22 60%, #1a2030 100%);
+      --grad-accent: linear-gradient(135deg, #1f6feb 0%, #58a6ff 100%);
+      --code-bg: #0d1117;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-0: #f6f8fa; --bg-1: #ffffff; --bg-2: #eef1f4; --bg-3: #e1e6ec;
+      --border: #d0d7de; --border-soft: #e5e9ee;
+      --fg: #1f2328; --fg-dim: #57606a; --fg-mute: #8c959f;
+      --accent: #0969da; --accent-2: #218bff; --accent-glow: rgba(9,105,218,.22);
+      --good: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+      --grad-header: linear-gradient(135deg, #ffffff 0%, #f6f8fa 60%, #eef3fa 100%);
+      --grad-accent: linear-gradient(135deg, #0969da 0%, #218bff 100%);
+      --code-bg: #f6f8fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg-0); color: var(--fg);
+                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+                 height: 100%; }
+    body { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+    aside { background: var(--bg-0); border-right: 1px solid var(--border); padding: 1rem .8rem;
+            position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    aside h2 { margin: 0 0 .6rem 0; font-size: .72rem; text-transform: uppercase;
+               letter-spacing: .08em; color: var(--fg-dim); }
+    aside .env-group { margin-bottom: 1rem; }
+    .container-link { display: block; padding: .45rem .6rem; border-radius: 6px;
+                      color: var(--fg); text-decoration: none; font-size: .88rem;
+                      border: 1px solid transparent; }
+    .container-link:hover { background: var(--bg-2); }
+    .container-link.active { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                              border-color: var(--accent-2); color: var(--accent); }
+    .container-link .cid { display: block; font-size: .68rem; color: var(--fg-dim); margin-top: .15rem; }
+    .container-link .tag { display: inline-block; font-size: .62rem; padding: .05rem .35rem;
+                           background: var(--bg-3); color: var(--fg-dim); border-radius: 3px; margin-right: .2rem; }
+    .container-link .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+                           background: var(--good); margin-right: .35rem; vertical-align: middle; }
+    .container-link.down .dot { background: var(--bad); }
+    main { display: flex; flex-direction: column; height: 100vh; }
+    header { padding: 1rem 1.5rem; background: var(--grad-header);
+             border-bottom: 1px solid var(--border);
+             display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+             position: relative; overflow: hidden; }
+    header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px;
+                    background: var(--grad-accent); opacity:.7; }
+    header h1 { margin: 0; font-size: 1.1rem; color: var(--accent); }
+    header .meta { color: var(--fg-dim); font-size: .85rem; }
+    .hdr-controls { display: flex; align-items: center; gap: .5rem; }
+    .hdr-btn { background: var(--bg-2); color: var(--fg);
+               border: 1px solid var(--border); border-radius: 4px;
+               padding: .25rem .55rem; cursor: pointer; font-size: .82rem; }
+    .hdr-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .hdr-btn:active { transform: scale(.96); }
+    .hdr-btn.theme-btn { padding: .3rem .55rem; font-size: 1rem; }
+    .back-link { color: var(--accent); text-decoration: none; font-size: .9rem; }
+    .back-link:hover { text-decoration: underline; }
+
+    .console { display: grid; grid-template-rows: auto 1fr; height: 100%; min-height: 0; }
+    .editor { background: var(--bg-1); border-bottom: 1px solid var(--border);
+              padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: .6rem; }
+    .editor-toolbar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    .editor-toolbar label { font-size: .78rem; color: var(--fg-dim); }
+    .editor-toolbar select, .editor-toolbar input {
+      background: var(--bg-0); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 4px; padding: .3rem .5rem; font: inherit; }
+    .editor textarea { width: 100%; min-height: 130px; max-height: 30vh;
+                       background: var(--bg-0); color: var(--fg);
+                       border: 1px solid var(--border); border-radius: 6px;
+                       font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                       font-size: .85rem; padding: .8rem; resize: vertical; line-height: 1.45; }
+    .editor textarea:focus { outline: none; border-color: var(--accent); }
+    .btn { background: var(--good); color: #fff; border: 0; border-radius: 5px;
+           padding: .45rem 1rem; cursor: pointer; font-weight: 600; font-size: .9rem; }
+    .btn:hover { background: color-mix(in srgb, var(--good) 80%, #fff 20%); }
+    .btn:disabled { background: var(--bg-3); color: var(--fg-mute); cursor: not-allowed; }
+    .btn.secondary { background: var(--accent-2); }
+    .btn.secondary:hover { background: var(--accent); }
+    .btn.danger { background: #6e3a3a; }
+    .btn-row { display: flex; gap: .5rem; align-items: center; }
+    .btn-row .meta { font-size: .78rem; color: var(--fg-dim); margin-left: auto; }
+    .status-pill { display: inline-block; padding: .15rem .55rem; border-radius: 999px;
+                   font-size: .72rem; font-weight: 600; }
+    .status-pill.idle { background: var(--bg-3); color: var(--fg-dim); }
+    .status-pill.running { background: color-mix(in srgb, var(--accent-2) 25%, transparent); color: var(--accent); }
+    .status-pill.ok { background: color-mix(in srgb, var(--good) 25%, transparent); color: var(--good); }
+    .status-pill.err { background: color-mix(in srgb, var(--bad) 25%, transparent); color: var(--bad); }
+
+    .results { background: var(--bg-0); overflow: auto; padding: 1rem 1.5rem; min-height: 0; }
+    .results-toolbar { display: flex; gap: .5rem; align-items: center; margin-bottom: .75rem;
+                       font-size: .8rem; color: var(--fg-dim); }
+    .results-toolbar .spacer { flex: 1; }
+    .results-toolbar .stat { background: var(--bg-1); border: 1px solid var(--border);
+                              border-radius: 4px; padding: .2rem .55rem; font-size: .75rem; }
+    .results-toolbar .stat strong { color: var(--fg); }
+    .placeholder { color: var(--fg-dim); font-size: .9rem;
+                   border: 2px dashed var(--border); border-radius: 8px;
+                   padding: 3rem 1rem; text-align: center; }
+    .placeholder code { background: var(--bg-1); padding: .1rem .4rem; border-radius: 3px;
+                         color: var(--bad); }
+
+    .console-flow { position: relative; height: 130px; margin: 1rem 0 0;
+                    background: linear-gradient(180deg, transparent 0%, var(--bg-1) 100%);
+                    border: 1px solid var(--border); border-radius: 10px; }
+    .console-flow .flow-stage { position: absolute; inset: 0; }
+    .console-flow .flow-node {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 120px; padding: .45rem .6rem;
+      background: linear-gradient(160deg, var(--bg-2) 0%, var(--bg-0) 100%);
+      border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+      text-align: center; font-size: .72rem; color: var(--fg);
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    .console-flow .flow-node:hover { transform: translate(-50%, -55%) scale(1.04);
+                                     border-color: var(--accent);
+                                     box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 18px var(--accent-glow); }
+    .console-flow .flow-node.active { border-color: var(--accent); color: var(--accent);
+                                       box-shadow: 0 0 0 1px var(--accent) inset, 0 0 18px var(--accent-glow); }
+    .console-flow .flow-node .ico { display: block; font-size: 1rem; margin-bottom: .1rem; }
+    .console-flow .flow-arrow { position: absolute; top: 50%; height: 2px;
+       background: linear-gradient(90deg, transparent, var(--accent), transparent);
+       transform: translateY(-50%); pointer-events: none; }
+    .console-flow .flow-arrow::after { content: "▶"; position: absolute; right: -4px; top: -10px;
+       color: var(--accent); font-size: .75rem; }
+    .error-card { background: color-mix(in srgb, var(--bad) 15%, transparent);
+                  border: 1px solid var(--bad); border-radius: 6px;
+                  padding: .8rem 1rem; color: var(--fg); font-family: ui-monospace, monospace;
+                  font-size: .82rem; white-space: pre-wrap; line-height: 1.5; margin-bottom: 1rem; }
+    .error-card .label { color: var(--bad); font-weight: 600; text-transform: uppercase;
+                         letter-spacing: .06em; font-size: .7rem; margin-bottom: .35rem; }
+
+    table.data { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    table.data thead th { position: sticky; top: 0;
+                          background: var(--bg-1); color: var(--fg-dim);
+                          font-weight: 600; text-transform: uppercase;
+                          font-size: .68rem; letter-spacing: .05em;
+                          border-bottom: 1px solid var(--border); padding: .55rem .7rem;
+                          text-align: left; user-select: none; cursor: pointer; }
+    table.data thead th:hover { color: var(--accent); }
+    table.data thead th .arrow { color: var(--accent); margin-left: .3rem; font-size: .8em; }
+    table.data tbody td { padding: .42rem .7rem; border-bottom: 1px solid var(--border-soft);
+                          color: var(--fg); font-variant-numeric: tabular-nums; }
+    table.data tbody tr:nth-child(even) { background: var(--bg-0); }
+    table.data tbody tr:nth-child(odd)  { background: var(--bg-1); }
+    table.data tbody tr:hover { background: var(--bg-2); }
+    td.num { text-align: right; }
+    td.null, td.lob { color: var(--fg-mute); font-style: italic; }
+    td.lob { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+             font-size: .78rem; max-width: 540px;
+             white-space: pre-wrap; word-break: break-word; }
+    .pager { display: flex; gap: .35rem; align-items: center; margin-top: .75rem;
+             justify-content: center; }
+    .pager button { background: var(--bg-0); color: var(--fg); border: 1px solid var(--border);
+                    border-radius: 4px; padding: .3rem .6rem; cursor: pointer; font: inherit; }
+    .pager button:disabled { color: var(--fg-mute); cursor: not-allowed; }
+    .pager button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .pager .page-info { color: var(--fg-dim); font-size: .78rem; padding: 0 .5rem; }
+    .history { background: var(--bg-1); border: 1px solid var(--border); border-radius: 6px;
+               padding: .5rem .75rem; max-height: 160px; overflow: auto; }
+    .history-item { padding: .35rem 0; border-bottom: 1px solid var(--border-soft);
+                    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+                    font-size: .75rem; color: var(--fg); cursor: pointer;
+                    white-space: pre-wrap; word-break: break-word; }
+    .history-item:hover { color: var(--accent); }
+    .history-item:last-child { border-bottom: 0; }
+    .history-empty { color: var(--fg-mute); font-size: .8rem; padding: .35rem 0; font-style: italic; }
+    .samples { display: flex; gap: .35rem; flex-wrap: wrap; }
+    .samples button { background: var(--bg-0); color: var(--accent); border: 1px solid var(--border);
+                      border-radius: 4px; padding: .25rem .55rem; cursor: pointer;
+                      font-size: .75rem; font-family: ui-monospace, monospace; }
+    .samples button:hover { background: color-mix(in srgb, var(--accent-2) 14%, transparent);
+                             border-color: var(--accent-2); }
+    details.help { margin-top: 1rem; background: var(--bg-1); border: 1px solid var(--border);
+                   border-radius: 6px; padding: .5rem .9rem; }
+    details.help summary { cursor: pointer; color: var(--accent); font-size: .85rem; }
+    details.help pre { background: var(--bg-0); border: 1px solid var(--border);
+                       border-radius: 4px; padding: .6rem; font-size: .75rem;
+                       line-height: 1.5; color: var(--fg); }
+  </style>
+</head>
+<body>
+  <aside>
+    <h2>Tools</h2>
+    <a class="container-link active" href="/sql/console?container={{ container }}">⌨️ SQL Console</a>
+    <a class="container-link" href="/?container={{ container }}">📊 Dashboard</a>
+    <a class="container-link" href="/sql/tuning?container={{ container }}">🔧 SQL Tuning</a>
+    <a class="container-link" href="/storage?container={{ container }}">💾 Storage</a>
+    <a class="container-link" href="/partitions?container={{ container }}">🧩 Partitions</a>
+    <a class="container-link" href="/alert_log?container={{ container }}">🚨 Alert Log</a>
+    <a class="container-link" href="/os_commands?container={{ container }}">🐚 OS Commands</a>
+    <a class="container-link" href="/awr?container={{ container }}" style="color:#fb923c;">🧪 AWR Analyzer</a>
+
+    <div class="env-group" style="margin-top: 1rem;">
+      <h2>Quick Samples</h2>
+      <div class="samples" id="samples-list">
+        <button data-sql="SELECT instance_name, host_name, version, status, database_status FROM v$instance">v$instance</button>
+        <button data-sql="SELECT name, open_mode, log_mode, cdb, con_id FROM v$database">v$database</button>
+        <button data-sql="SELECT username, account_status, default_tablespace, created FROM dba_users ORDER BY username">dba_users</button>
+        <button data-sql="SELECT name, value FROM v$parameter WHERE name IN ('sga_target','pga_aggregate_target','db_block_size','processes') ORDER BY name">v$parameter (key)</button>
+        <button data-sql="SELECT tablespace_name, ROUND(used_space*8192/1024/1024,1) used_mb, ROUND(tablespace_size*8192/1024/1024,1) size_mb FROM dba_tablespace_usage_metrics ORDER BY tablespace_name">tablespaces</button>
+        <button data-sql="SELECT sql_id, plan_hash_value, executions, elapsed_time/1e6 etime_s, buffer_gets, sql_text FROM v$sql WHERE sql_text NOT LIKE '%v$sql%' ORDER BY elapsed_time DESC FETCH FIRST 10 ROWS ONLY">top sqls</button>
+        <button data-sql="SELECT sid, serial#, username, status, machine, program, logon_time FROM v$session WHERE type='USER' ORDER BY logon_time DESC">active sessions</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <h1>⌨️ SQL Console — <code>{{ container }}</code></h1>
+      <div class="hdr-controls">
+        <a class="back-link hdr-btn" href="/?container={{ container }}">← Dashboard</a>
+        <button type="button" id="theme-toggle" class="hdr-btn theme-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+      </div>
+    </header>
+
+    <div class="console">
+      <div class="editor">
+        <div class="editor-toolbar">
+          <label>Container:
+            <input id="container-input" type="text" value="{{ container }}" style="width: 9rem; margin-left:.3rem;">
+          </label>
+          <label>Max rows:
+            <input id="max-rows-input" type="number" value="500" min="1" max="10000" style="width: 5rem; margin-left:.3rem;">
+          </label>
+          <span id="status-pill" class="status-pill idle">idle</span>
+          <span class="meta" id="status-msg">ready</span>
+        </div>
+        <textarea id="sql-textarea" spellcheck="false" placeholder="-- Type or paste a SQL statement here.
+-- Examples:
+--   SELECT * FROM v$instance;
+--   SELECT username, account_status FROM dba_users;
+--   SELECT sql_id, executions, elapsed_time FROM v$sql ORDER BY elapsed_time DESC;">SELECT instance_name, host_name, version, status
+FROM v$instance;</textarea>
+        <div class="btn-row">
+          <button id="exec-btn" class="btn">▶ Execute (⌘/Ctrl+Enter)</button>
+          <button id="format-btn" class="btn secondary">Format</button>
+          <button id="clear-btn" class="btn secondary">Clear</button>
+          <span class="meta">DML/DDL is auto-committed (SQL*Plus-style). LONGS are truncated to 4 KB.</span>
+        </div>
+        <details class="help" open>
+          <summary>History (last 25 statements)</summary>
+          <div id="history" class="history" style="margin-top:.5rem;">
+            <div class="history-empty">(no history yet — press Execute to start)</div>
+          </div>
+        </details>
+      </div>
+
+      <div class="results" id="results">
+        <div class="placeholder">
+          <div style="font-size:1.2rem; color:var(--accent); margin-bottom:.4rem;">⌨️ Ready to run SQL</div>
+          <div>Type a statement in the editor above and press <code>Execute</code> (or <code>⌘/Ctrl+Enter</code>).</div>
+          <div style="margin-top:.4rem;">Sample queries are available in the left sidebar.</div>
+        </div>
+        <div class="console-flow" id="console-flow">
+          <div class="flow-stage">
+            <div class="flow-node" style="left:8%;"><span class="ico">📝</span>Type SQL</div>
+            <div class="flow-arrow" style="left:16%; width:14%;"></div>
+            <div class="flow-node" style="left:32%;"><span class="ico">🚀</span>Execute</div>
+            <div class="flow-arrow" style="left:40%; width:14%;"></div>
+            <div class="flow-node" style="left:56%;"><span class="ico">⚙️</span>Cursor execute</div>
+            <div class="flow-arrow" style="left:64%; width:14%;"></div>
+            <div class="flow-node" style="left:80%;"><span class="ico">📋</span>Results table</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const EXEC_ENDPOINT  = '/api/sql/exec';
+    const CONTAINER      = {{ container|tojson }};
+    const STORAGE_KEY    = 'sql_console_history_v1';
+
+    const $ = id => document.getElementById(id);
+    const sqlEl     = $('sql-textarea');
+    const execBtn   = $('exec-btn');
+    const formatBtn = $('format-btn');
+    const clearBtn  = $('clear-btn');
+    const statusPill= $('status-pill');
+    const statusMsg = $('status-msg');
+    const resultsEl = $('results');
+    const historyEl = $('history');
+    const containerInput = $('container-input');
+    const maxRowsInput    = $('max-rows-input');
+
+    function setStatus(state, msg) {
+      statusPill.className = 'status-pill ' + state;
+      statusPill.textContent = state;
+      statusMsg.textContent  = msg || '';
+    }
+
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch (e) { return []; }
+    }
+
+    function saveHistory(items) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 25))); } catch (e) {}
+    }
+
+    function renderHistory() {
+      const items = loadHistory();
+      if (!items.length) {
+        historyEl.innerHTML = '<div class="history-empty">(no history yet — press Execute to start)</div>';
+        return;
+      }
+      historyEl.innerHTML = items.map((s, i) =>
+        `<div class="history-item" data-idx="${i}">${escapeHtml(s)}</div>`
+      ).join('');
+      historyEl.querySelectorAll('.history-item').forEach(el => {
+        el.addEventListener('click', () => {
+          sqlEl.value = el.textContent;
+          sqlEl.focus();
+        });
+      });
+    }
+
+    function pushHistory(sql) {
+      const trimmed = sql.trim();
+      if (!trimmed) return;
+      const items = loadHistory();
+      // De-duplicate consecutive duplicates
+      const filtered = items.filter(s => s.trim() !== trimmed);
+      filtered.unshift(trimmed);
+      saveHistory(filtered);
+      renderHistory();
+    }
+
+    function escapeHtml(s) {
+      if (s === null || s === undefined) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isNumeric(v) {
+      if (v === null || v === undefined) return false;
+      if (typeof v === 'number') return true;
+      if (typeof v !== 'string') return false;
+      const n = Number(v);
+      return !isNaN(n) && isFinite(n) && /^-?[\d.eE+-]+$/.test(v);
+    }
+
+    function cellClass(v) {
+      if (v === null) return 'cell null';
+      if (typeof v === 'number') return 'cell num';
+      const s = String(v);
+      if (s.length > 60) return 'cell lob';
+      return 'cell';
+    }
+
+    function formatCell(v) {
+      if (v === null) return '<span class="null-pill">NULL</span>';
+      if (typeof v === 'number') {
+        // Int or float — format with thousands separator
+        if (Number.isInteger(v)) return v.toLocaleString();
+        return v.toLocaleString(undefined, { maximumFractionDigits: 6 });
+      }
+      const s = String(v);
+      if (s.length > 4000) return escapeHtml(s.slice(0, 4000)) + ' …';
+      return escapeHtml(s);
+    }
+
+    function buildTable(payload) {
+      if (!payload.columns || !payload.columns.length) return '';
+      // Sort state
+      const sortKey = window.__sort || null;
+      const sortDir = window.__sortDir || 'asc';
+      let rows = payload.rows.slice();
+      if (sortKey !== null) {
+        const ci = payload.columns.indexOf(sortKey);
+        if (ci >= 0) {
+          rows.sort((a, b) => {
+            const va = a[ci], vb = b[ci];
+            if (va === null && vb === null) return 0;
+            if (va === null) return 1;
+            if (vb === null) return -1;
+            if (typeof va === 'number' && typeof vb === 'number') {
+              return sortDir === 'asc' ? va - vb : vb - va;
+            }
+            return sortDir === 'asc'
+              ? String(va).localeCompare(String(vb))
+              : String(vb).localeCompare(String(va));
+          });
+        }
+      }
+      const head = payload.columns.map(c => {
+        const arrow = c === sortKey
+          ? `<span class="arrow">${sortDir === 'asc' ? '▲' : '▼'}</span>` : '';
+        return `<th data-col="${escapeHtml(c)}">${escapeHtml(c.toUpperCase())}${arrow}</th>`;
+      }).join('');
+      const body = rows.map(r => {
+        const tds = payload.columns.map((c, i) => {
+          const v = r[i];
+          const klass = cellClass(v);
+          return `<td class="${klass}">${formatCell(v)}</td>`;
+        }).join('');
+        return `<tr>${tds}</tr>`;
+      }).join('');
+      return `<table class="data"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function renderResults(payload) {
+      if (payload.error) {
+        resultsEl.innerHTML =
+          '<div class="error-card"><div class="label">Error</div>' + escapeHtml(payload.error) + '</div>' +
+          document.getElementById('console-flow').outerHTML;
+        return;
+      }
+      if (!payload.is_select) {
+        resultsEl.innerHTML =
+          '<div class="placeholder" style="border-color:var(--good); color:var(--good);">' +
+          '✅ Statement executed · <strong>' + (payload.rowcount || 0).toLocaleString() + '</strong> row(s) affected' +
+          '<div style="font-size:.78rem; color:var(--fg-dim); margin-top:.3rem;">' +
+          (payload.elapsed_ms || 0) + ' ms elapsed</div></div>' +
+          document.getElementById('console-flow').outerHTML;
+        return;
+      }
+      const cols = payload.columns || [];
+      const rows = payload.rows || [];
+      const stats = [
+        `<span class="stat">columns <strong>${cols.length}</strong></span>`,
+        `<span class="stat">rows <strong>${rows.length.toLocaleString()}</strong></span>`,
+        `<span class="stat">${payload.elapsed_ms} ms</span>`,
+        payload.truncated
+          ? '<span class="stat" style="color:#f0883e;">⚠️ truncated — increase max_rows</span>' : '',
+      ].join(' ');
+      const table = buildTable(payload);
+      resultsEl.innerHTML =
+        `<div class="results-toolbar">${stats}<span class="spacer"></span>
+         <span style="font-size:.75rem;">Click a column header to sort</span></div>` + table +
+        document.getElementById('console-flow').outerHTML;
+
+      // Wire up sortable headers
+      resultsEl.querySelectorAll('th[data-col]').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.col;
+          if (window.__sort === col) {
+            window.__sortDir = window.__sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            window.__sort = col;
+            window.__sortDir = 'asc';
+          }
+          renderResults(payload);
+        });
+      });
+    }
+
+    function trivialFormat(sql) {
+      // Very light SQL formatter — uppercases keywords, collapses whitespace.
+      const K = ['SELECT','FROM','WHERE','GROUP BY','ORDER BY','HAVING','JOIN',
+                 'LEFT JOIN','RIGHT JOIN','INNER JOIN','OUTER JOIN','FULL JOIN',
+                 'ON','AND','OR','NOT','IN','EXISTS','BETWEEN','LIKE','IS NULL',
+                 'IS NOT NULL','UNION','UNION ALL','INTERSECT','MINUS','WITH',
+                 'INSERT','UPDATE','DELETE','MERGE','INTO','VALUES','SET',
+                 'CREATE','DROP','ALTER','TRUNCATE','GRANT','REVOKE',
+                 'DISTINCT','FETCH','FIRST','NEXT','ROWS','ONLY','OFFSET',
+                 'CASE','WHEN','THEN','ELSE','END','AS','ASC','DESC','NULL'];
+      const K_SORT = K.sort((a, b) => b.length - a.length);
+      let out = sql.replace(/\s+/g, ' ').trim();
+      K_SORT.forEach(kw => {
+        const re = new RegExp('\\b' + kw.replace(/ /g, '\\s+') + '\\b', 'gi');
+        out = out.replace(re, kw);
+      });
+      // Newlines before major keywords
+      out = out.replace(/\s+(FROM|WHERE|GROUP BY|ORDER BY|HAVING|UNION|UNION ALL|MINUS|INTERSECT)\b/g, '\n$1');
+      out = out.replace(/\s+(LEFT|RIGHT|INNER|OUTER|FULL) JOIN\b/g, '\n$1 JOIN');
+      out = out.replace(/\s+(AND|OR)\b/g, '\n  $1');
+      return out;
+    }
+
+    async function runSql() {
+      const sql = sqlEl.value.trim();
+      if (!sql) { setStatus('idle', 'enter a statement first'); return; }
+      const container = (containerInput.value || CONTAINER || '').trim();
+      const maxRows = Math.max(1, Math.min(10000, parseInt(maxRowsInput.value, 10) || 500));
+      execBtn.disabled = true; formatBtn.disabled = true; clearBtn.disabled = true;
+      setStatus('running', 'executing…');
+      const t0 = performance.now();
+      try {
+        const r = await fetch(EXEC_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sql, container, max_rows: maxRows }),
+        });
+        const j = await r.json();
+        const t1 = performance.now();
+        if (j.error) {
+          setStatus('err', 'error · ' + (j.elapsed_ms || Math.round(t1 - t0)) + ' ms');
+        } else {
+          setStatus('ok', (j.is_select
+              ? (j.rowcount + ' row(s) · ' + (j.columns||[]).length + ' col(s) · ')
+              : (j.rowcount + ' affected · '))
+              + (j.elapsed_ms || Math.round(t1 - t0)) + ' ms');
+        }
+        pushHistory(sql);
+        renderResults(j);
+        window.__lastResult = j;
+      } catch (e) {
+        setStatus('err', String(e));
+        renderResults({ error: String(e) });
+      } finally {
+        execBtn.disabled = false; formatBtn.disabled = false; clearBtn.disabled = false;
+      }
+    }
+
+    function bindShortcuts() {
+      // Cmd/Ctrl+Enter to execute
+      sqlEl.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          runSql();
+        }
+      });
+      // Tab = 2 spaces in the editor
+      sqlEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' && !e.shiftKey) {
+          e.preventDefault();
+          const s = sqlEl.selectionStart, en = sqlEl.selectionEnd;
+          sqlEl.value = sqlEl.value.slice(0, s) + '  ' + sqlEl.value.slice(en);
+          sqlEl.selectionStart = sqlEl.selectionEnd = s + 2;
+        }
+      });
+    }
+
+    document.querySelectorAll('#samples-list button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sqlEl.value = btn.dataset.sql;
+        sqlEl.focus();
+      });
+    });
+
+    execBtn.addEventListener('click', runSql);
+    formatBtn.addEventListener('click', () => {
+      sqlEl.value = trivialFormat(sqlEl.value);
+    });
+    clearBtn.addEventListener('click', () => {
+      sqlEl.value = '';
+      resultsEl.innerHTML = '<div class="placeholder">⌨️ Ready to run SQL — type a statement and press Execute.</div>';
+      setStatus('idle', 'cleared');
+    });
+
+    bindShortcuts();
+    renderHistory();
+
+    // ---- Theme toggle ----
+    (function themeBootstrap() {
+      const html = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      let saved = null;
+      try { saved = localStorage.getItem('om.theme'); } catch (_) {}
+      if (saved !== 'light' && saved !== 'dark') saved = 'dark';
+      applyTheme(saved);
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = (html.getAttribute('data-theme') === 'light') ? 'dark' : 'light';
+          applyTheme(next);
+          try { localStorage.setItem('om.theme', next); } catch (_) {}
+        });
+      }
+      function applyTheme(t) {
+        html.setAttribute('data-theme', t);
+        if (themeBtn) {
+          themeBtn.textContent = t === 'light' ? '☀️' : '🌙';
+          themeBtn.title = t === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+        }
+      }
+    })();
+  </script>
+{% include "_chat_widget.html" %}
+</body>
+</html>
